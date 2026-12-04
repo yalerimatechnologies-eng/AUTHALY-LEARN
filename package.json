@@ -1,0 +1,28 @@
+{
+  "name": "authaly-platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Authaly — Unified Digital Learning, Teaching, Communication, and Education Management Platform",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yalerimatechnologies-eng/AUTHALY-LEARN.git"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "brand:generate": "bash scripts/generate-brand-assets.sh",
+    "dev:web": "npm --workspace=@authaly/web run dev",
+    "build:web": "npm --workspace=@authaly/web run build",
+    "preview:web": "npm --workspace=@authaly/web run preview",
+    "typecheck": "npm --workspaces --if-present run typecheck",
+    "env:setup": "node scripts/configure-env.js",
+    "admin:check": "node scripts/provision-admin.js",
+    "check:https": "node scripts/check-supabase-https.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
