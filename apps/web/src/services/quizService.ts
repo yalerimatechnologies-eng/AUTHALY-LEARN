@@ -16,6 +16,9 @@ export interface LearningQuiz {
   isPublished: boolean;
   createdAt: string;
   questions: QuizQuestion[];
+  maxAttempts?: number;
+  opensAt?: string;
+  closesAt?: string;
 }
 
 const STORAGE_KEY = 'authaly.quizzes.live.v2';
@@ -43,7 +46,9 @@ function writeLocalQuizzes(quizzes: LearningQuiz[]): void {
 
 async function syncQuizzes(quizzes: LearningQuiz[]): Promise<void> {
   writeLocalQuizzes(quizzes);
-  await saveConfig(CONFIG_KEY, quizzes);
+  if (!(await saveConfig(CONFIG_KEY, quizzes))) {
+    window.alert('Quizzes were saved on this device only. Learners cannot see the change. Check your connection and sign in again.');
+  }
 }
 
 export async function fetchQuizzes(): Promise<LearningQuiz[]> {
@@ -60,6 +65,10 @@ export async function createQuiz(input: {
   topic: string;
   timeLimitMinutes: number;
   questions: QuizQuestion[];
+  maxAttempts?: number;
+  opensAt?: string;
+  closesAt?: string;
+  isPublished?: boolean;
 }): Promise<LearningQuiz[]> {
   const current = await fetchQuizzes();
   const next: LearningQuiz = {
@@ -67,7 +76,10 @@ export async function createQuiz(input: {
     title: input.title.trim(),
     topic: input.topic.trim(),
     timeLimitMinutes: input.timeLimitMinutes,
-    isPublished: true,
+    isPublished: input.isPublished ?? true,
+    maxAttempts: input.maxAttempts,
+    opensAt: input.opensAt,
+    closesAt: input.closesAt,
     createdAt: new Date().toISOString(),
     questions: input.questions,
   };

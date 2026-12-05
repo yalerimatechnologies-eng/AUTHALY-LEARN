@@ -1,0 +1,131 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Bell } from 'lucide-react';
+import { getSupabaseClient } from '../services/authService';
+
+interface Notice {
+  id: string;
+  title: string;
+  body: string;
+  tab: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+function readPref(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writePref(key: string, value: string): void {
+  try { localStorage.setItem(key, value); } catch { /* storage unavailable */ }
+}
+
+// Two-tone chime. Browsers stay silent until the user has touched the page.
+function chime(volume: number): void {
+  if (volume <= 0) return;
+  try {
+    const ctx = new AudioContext();
+    [880, 1320].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq;
+      gain.gain.value = volume * 0.3;
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.15);
+      osc.stop(ctx.currentTime + i * 0.15 + 0.12);
+    });
+    window.setTimeout(() => void ctx.close(), 600);
+  } catch {
+    // Audio unavailable; the badge still shows.
+  }
+}
+
+export const NotificationBell: React.FC<{ onOpen: (tab: string) => void }> = ({ onOpen }) => {
+  const [items, setItems] = useState<Notice[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isOpen, setIsOpen] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [volume, setVolume] = useState(() => Number(readPref('authaly.volume') ?? '0.5'));
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+
+  const load = useCallback(async () => {
+    const { client } = getSupabaseClient();
+    if (!client) return;
+    const [list, unread] = await Promise.all([
+      client.from('notifications').select('id, title, body, tab, created_at, read_at').order('created_at', { ascending: false }).limit(30),
+      client.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null),
+    ]);
+    const failure = list.error ?? unread.error;
+    if (failure) {
+      setProblem(`Notifications unavailable: ${failure.message}`);
+      return;
+    }
+    setProblem('');
+    setItems((list.data ?? []) as Notice[]);
+    setUnreadCount(unread.count ?? 0);
+  }, []);
+
+  useEffect(() => {
+    const { client } = getSupabaseClient();
+    if (!client) return undefined;
+    void load();
+    // RLS limits realtime events to this user's own rows.
+    const channel = client
+      .channel(`notifications-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, () => {
+        chime(volumeRef.current);
+        void load();
+      })
+      .subscribe();
+    const timer = window.setInterval(() => void load(), 60000);
+    return () => {
+      window.clearInterval(timer);
+      void client.removeChannel(channel);
+    };
+  }, [load]);
+
+  const markRead = async (id: string | null) => {
+    const { client } = getSupabaseClient();
+    if (!client) return;
+    const { error } = await client.rpc('mark_notifications_read', { p_id: id });
+    if (error) setProblem(error.message);
+    else await load();
+  };
+
+  return (
+    <div className="relative inline-block text-left">
+      <button type="button" className="relative p-2" aria-label={`Notifications, ${unreadCount} unread`} aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
+        <Bell className="h-5 w-5" />
+        {unreadCount > 0 && (
+          <span className="absolute right-0 top-0 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>
+        )}
+      </button>
+      {isOpen && (
+        <div className="fixed inset-x-2 top-16 z-50 max-h-[70vh] overflow-y-auto rounded-2xl border border-silver-300 bg-white p-3 text-sm font-normal text-charcoal-950 shadow-xl sm:left-auto sm:w-96">
+          <div className="flex items-center justify-between pb-2">
+            <span className="font-bold">Notifications</span>
+            <button type="button" className="text-xs font-bold text-electric-blue disabled:opacity-40" disabled={unreadCount === 0} onClick={() => void markRead(null)}>Mark all read</button>
+          </div>
+          <div className="flex items-center gap-2 pb-2 text-xs">
+            <label htmlFor="notice-volume">Sound</label>
+            <input id="notice-volume" type="range" min="0" max="1" step="0.1" value={volume} onChange={(e) => { setVolume(Number(e.target.value)); writePref('authaly.volume', e.target.value); }} />
+            <button type="button" className="font-bold text-electric-blue" onClick={() => chime(volume)}>Test</button>
+          </div>
+          {problem && <p role="alert" className="py-2 text-red-700">{problem} <button type="button" className="font-bold underline" onClick={() => void load()}>Retry</button></p>}
+          {!problem && items.length === 0 && <p className="py-4 text-slate-500">No notifications yet.</p>}
+          {items.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              className={`block w-full border-t border-silver-200 py-2 text-left ${n.read_at ? 'opacity-60' : 'font-semibold'}`}
+              onClick={() => { void markRead(n.id); setIsOpen(false); onOpen(n.tab); }}
+            >
+              <span className="block">{n.title}</span>
+              {n.body && <span className="block break-words text-xs font-normal">{n.body}</span>}
+              <span className="block text-[11px] font-normal text-slate-500">{new Date(n.created_at).toLocaleString()}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

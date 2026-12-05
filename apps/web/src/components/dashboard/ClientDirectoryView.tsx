@@ -13,6 +13,7 @@ import {
   type ClientProfile,
   fetchClientDirectory,
   subscribeToClientDirectory,
+  setClientStatus,
   computeNetworkAnalytics,
 } from '../../services/clientDirectoryService';
 import NetworkBadge from './NetworkBadge';
@@ -22,23 +23,41 @@ export const ClientDirectoryView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterQuality, setFilterQuality] = useState<'all' | 'weak' | 'good' | 'excellent'>('all');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState('');
 
   const loadDirectory = async () => {
     setIsRefreshing(true);
-    const data = await fetchClientDirectory();
-    setClients(data);
-    setIsRefreshing(false);
+    try {
+      setClients(await fetchClientDirectory());
+      setLoadError('');
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   useEffect(() => {
     void loadDirectory();
     const unsubscribe = subscribeToClientDirectory((updated) => {
       setClients(updated);
-    });
+      setLoadError('');
+    }, setLoadError);
     return () => {
       unsubscribe();
     };
   }, []);
+
+  const changeStatus = async (client: ClientProfile) => {
+    const next = client.accountStatus === 'suspended' ? 'active' : 'suspended';
+    if (!window.confirm(`${next === 'suspended' ? 'Suspend' : 'Reactivate'} ${client.email}?`)) return;
+    try {
+      await setClientStatus(client.id, next);
+      await loadDirectory();
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const analytics = computeNetworkAnalytics(clients);
 
@@ -52,6 +71,11 @@ export const ClientDirectoryView: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {loadError} Figures below may be out of date. Use refresh to retry.
+        </p>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-sm">
           <div className="flex items-center justify-between mb-3">
@@ -64,7 +88,11 @@ export const ClientDirectoryView: React.FC = () => {
           </div>
           <div className="text-2xl font-bold text-[#0A0D14]">{analytics.totalClients}</div>
           <p className="text-xs text-[#64748B] mt-1">
-            {analytics.onlineClients} currently active in live hub
+            {analytics.onlineClients} online now
+          </p>
+          <p className="text-xs text-[#64748B]">
+            {clients.filter((c) => c.accountStatus === 'active').length} active ·{' '}
+            {clients.filter((c) => c.accountStatus === 'suspended').length} suspended
           </p>
         </div>
 
@@ -182,6 +210,12 @@ export const ClientDirectoryView: React.FC = () => {
                   <td className="py-3.5 px-5">
                     <div className="font-semibold text-[#0A0D14]">{client.fullName}</div>
                     <div className="text-xs text-[#64748B]">{client.email}</div>
+                    <div className="text-[11px] text-[#64748B]">
+                      {client.accountStatus}{' '}
+                      <button type="button" className="ml-2 font-bold text-[#0055FF] underline" onClick={() => void changeStatus(client)}>
+                        {client.accountStatus === 'suspended' ? 'Reactivate' : 'Suspend'}
+                      </button>
+                    </div>
                   </td>
                   <td className="py-3.5 px-4">
                     <span

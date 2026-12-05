@@ -44,7 +44,9 @@ function writeLocalAnnouncements(items: BroadcastAnnouncement[]): void {
 
 async function syncAnnouncements(items: BroadcastAnnouncement[]): Promise<void> {
   writeLocalAnnouncements(items);
-  await saveConfig(CONFIG_KEY, items);
+  if (!(await saveConfig(CONFIG_KEY, items))) {
+    window.alert('Announcements were saved on this device only. Learners cannot see the change. Check your connection and sign in again.');
+  }
 }
 
 export async function fetchAnnouncements(): Promise<BroadcastAnnouncement[]> {

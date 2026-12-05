@@ -114,9 +114,7 @@ export const ChatView: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    void fetchClientDirectory().then((list) => {
-      setClients(list);
-    });
+    fetchClientDirectory().then(setClients, (e: Error) => console.warn('[authaly:directory]', e.message));
     const unsubDirectory = subscribeToClientDirectory((list) => {
       setClients(list);
     });

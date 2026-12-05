@@ -57,36 +57,11 @@ export function getSupabaseClient(): { client: SupabaseClient | null; configErro
 }
 
 export async function fetchVerifiedRoles(client: SupabaseClient, userId: string): Promise<UserRole[]> {
-  try {
-    const { data, error } = await client
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', userId);
-
-    if (error) {
-      console.warn('[authaly:role_lookup_warning]', error.message);
-      const { data: profileData } = await client
-        .from('profiles')
-        .select('metadata')
-        .eq('id', userId)
-        .maybeSingle();
-
-      const metaRoles = profileData?.metadata?.roles;
-      if (Array.isArray(metaRoles)) {
-        return metaRoles as UserRole[];
-      }
-      return [];
-    }
-
-    if (!data || data.length === 0) {
-      return [];
-    }
-
-    return data.map((r: { role: string }) => r.role as UserRole);
-  } catch (err) {
-    console.error('[authaly:role_fetch_exception]', err);
-    return [];
+  const { data, error } = await client.from('user_roles').select('role').eq('user_id', userId);
+  if (error) {
+    throw new AuthalyError('AUTH_FAILED', `Could not read account roles: ${error.message}`);
   }
+  return (data ?? []).map((r: { role: string }) => r.role as UserRole);
 }
 
 export async function signInSuperAdminPrimary(email: string, password: string): Promise<AuthStepResult> {
@@ -231,6 +206,28 @@ export async function verifySuperAdminTotp(factorId: string, code: string): Prom
     email: userData.user.email ?? SUPER_ADMIN_EMAIL,
     roles,
   };
+}
+
+// Rebuilds the admin session after a reload from the stored Supabase session.
+// Never signs out: a network failure throws so the caller can offer a retry.
+export async function restoreSuperAdmin(): Promise<{
+  assurance: 'aal2';
+  userId: string;
+  email: string;
+  roles: UserRole[];
+} | null> {
+  const { client } = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client.auth.getSession();
+  if (error) throw error;
+  const user = data.session?.user;
+  if (!user) return null;
+  const { data: aal, error: aalError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aalError) throw aalError;
+  if (aal.currentLevel !== 'aal2') return null;
+  const roles = await fetchVerifiedRoles(client, user.id);
+  if (!roles.includes('super_admin')) return null;
+  return { assurance: 'aal2', userId: user.id, email: user.email ?? SUPER_ADMIN_EMAIL, roles };
 }
 
 export async function signOutSuperAdmin(): Promise<void> {

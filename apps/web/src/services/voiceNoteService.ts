@@ -93,6 +93,14 @@ class VoiceNoteRecorderService {
     this.mediaRecorder.start(250);
   }
 
+  public pause(): void {
+    if (this.mediaRecorder?.state === 'recording') this.mediaRecorder.pause();
+  }
+
+  public resume(): void {
+    if (this.mediaRecorder?.state === 'paused') this.mediaRecorder.resume();
+  }
+
   public async stopRecording(): Promise<RecordedVoiceNote> {
     return new Promise((resolve, reject) => {
       if (!this.mediaRecorder) {

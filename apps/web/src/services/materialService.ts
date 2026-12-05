@@ -46,7 +46,9 @@ export async function fetchMaterials(): Promise<LearningMaterial[]> {
 
 async function syncMaterialsToCloud(items: LearningMaterial[]): Promise<void> {
   writeLocalMaterials(items);
-  await saveConfig(CONFIG_KEY, items);
+  if (!(await saveConfig(CONFIG_KEY, items))) {
+    window.alert('Materials were saved on this device only. Learners cannot see the change. Check your connection and sign in again.');
+  }
 }
 
 export async function uploadLearningMaterial(input: {

@@ -10,9 +10,11 @@ import { EmptyState } from './EmptyState';
 import {
   createQuiz,
   deleteQuiz,
+  toggleQuizPublished,
   type Quiz,
   type QuizQuestion,
 } from '../../services/quizService';
+import { QUIZ_TEMPLATES } from '../../services/quizTemplates';
 
 interface QuizManagementViewProps {
   quizzes: Quiz[];
@@ -34,6 +36,35 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
   const [correctIndex, setCorrectIndex] = useState<number>(0);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  const [attempts, setAttempts] = useState<number>(0);
+  const [opensAt, setOpensAt] = useState<string>('');
+  const [closesAt, setClosesAt] = useState<string>('');
+  const [publishNow, setPublishNow] = useState<boolean>(true);
+
+  const applyTemplate = (name: string) => {
+    const template = QUIZ_TEMPLATES.find((item) => item.name === name);
+    if (!template) return;
+    setTitle(template.name);
+    setDescription(template.topic);
+    setTimeLimit(template.minutes);
+    setAttempts(template.attempts);
+    setOptions([...template.options]);
+    setCorrectIndex(0);
+  };
+
+  // Copy an existing quiz into the editor as a reusable template.
+  const reuseQuiz = (quiz: Quiz) => {
+    setTitle(`${quiz.title} (copy)`);
+    setDescription(quiz.topic);
+    setTimeLimit(quiz.timeLimitMinutes);
+    setAttempts(quiz.maxAttempts ?? 0);
+    setQuestions(quiz.questions.map((q) => ({ ...q })));
+    setIsCreating(true);
+  };
+
+  const togglePublished = async (id: string) => {
+    onQuizzesUpdated(await toggleQuizPublished(id));
+  };
 
   const handleAddQuestion = () => {
     if (!qText.trim()) return;
@@ -57,7 +88,16 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
       return;
     }
 
+    if (opensAt && closesAt && new Date(closesAt) <= new Date(opensAt)) {
+      alert('The closing time must be after the opening time.');
+      return;
+    }
+
     const updated = await createQuiz({
+      maxAttempts: attempts,
+      opensAt: opensAt ? new Date(opensAt).toISOString() : undefined,
+      closesAt: closesAt ? new Date(closesAt).toISOString() : undefined,
+      isPublished: publishNow,
       title,
       topic: description.trim() || title.trim(),
       timeLimitMinutes: timeLimit,
@@ -68,9 +108,12 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
     setTitle('');
     setDescription('');
     setTimeLimit(10);
+    setAttempts(0);
+    setOpensAt('');
+    setClosesAt('');
     setQuestions([]);
     setIsCreating(false);
-    setNotice(`Quiz "${created.title}" published to student mesh.`);
+    setNotice(`Quiz "${created.title}" ${created.isPublished ? 'published' : 'saved as draft'}.`);
     setTimeout(() => setNotice(null), 4000);
   };
 
@@ -114,6 +157,26 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
             Assessment Details
           </h4>
 
+          <select aria-label="Template" defaultValue="" onChange={(e) => applyTemplate(e.target.value)} className="w-full rounded-xl bg-silver-50 px-3.5 py-2.5 text-xs border border-silver-300">
+            <option value="" disabled>Start from a template…</option>
+            {QUIZ_TEMPLATES.map((item) => (
+              <option key={item.name} value={item.name}>{item.name}</option>
+            ))}
+          </select>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <label>Attempts allowed (0 = unlimited)
+              <input type="number" min="0" max="20" value={attempts} onChange={(e) => setAttempts(Math.max(0, parseInt(e.target.value) || 0))} className="mt-1 w-full rounded-xl bg-silver-50 px-3 py-2 border border-silver-300" />
+            </label>
+            <label>Opens (optional)
+              <input type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} className="mt-1 w-full rounded-xl bg-silver-50 px-3 py-2 border border-silver-300" />
+            </label>
+            <label>Closes (optional)
+              <input type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} className="mt-1 w-full rounded-xl bg-silver-50 px-3 py-2 border border-silver-300" />
+            </label>
+          </div>
+          <p className="text-xs text-charcoal-600">Time limit in minutes is the second box below (0 = untimed).</p>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
               type="text"
@@ -124,10 +187,11 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
             />
             <input
               type="number"
-              min="1"
+              min="0"
               max="180"
+              aria-label="Time limit in minutes"
               value={timeLimit}
-              onChange={(e) => setTimeLimit(parseInt(e.target.value) || 10)}
+              onChange={(e) => setTimeLimit(Math.max(0, parseInt(e.target.value) || 0))}
               placeholder="Time limit (minutes)"
               className="rounded-xl bg-silver-50 px-3.5 py-2.5 text-xs text-charcoal-950 border border-silver-300 focus:outline-none focus:border-electric-blue"
             />
@@ -209,11 +273,16 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
             </div>
           )}
 
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={publishNow} onChange={(e) => setPublishNow(e.target.checked)} />
+            Publish now (untick to save a draft)
+          </label>
+
           <button
             onClick={handleSaveQuiz}
             className="w-full rounded-2xl bg-charcoal-950 py-3 text-xs font-bold text-white shadow-btn-black hover:bg-charcoal-900 transition"
           >
-            Publish Assessment to Peer Network
+            Save assessment
           </button>
         </section>
       )}
@@ -254,6 +323,12 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                   <span className="hidden sm:inline-flex text-[10px] font-mono text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                     {quiz.isPublished ? 'Published' : 'Draft'}
                   </span>
+                  <button type="button" onClick={() => void togglePublished(quiz.id)} className="text-[11px] font-bold text-electric-blue">
+                    {quiz.isPublished ? 'Unpublish' : 'Publish'}
+                  </button>
+                  <button type="button" onClick={() => reuseQuiz(quiz)} className="text-[11px] font-bold text-electric-blue">
+                    Reuse
+                  </button>
                   <button
                     onClick={() => handleDeleteQuiz(quiz.id)}
                     className="p-1.5 text-charcoal-400 hover:text-red-600 transition"

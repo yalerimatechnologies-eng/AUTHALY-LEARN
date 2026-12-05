@@ -1,4 +1,4 @@
-import { getSupabaseClient } from './authService';
+import { loadConfig, saveConfig } from './configStore';
 
 export interface PlatformGovernanceConfig {
   defaultAudioBitrateKbps: 16 | 24 | 32;
@@ -23,22 +23,9 @@ const DEFAULT_CONFIG: PlatformGovernanceConfig = {
 };
 
 export async function fetchGovernanceConfig(): Promise<PlatformGovernanceConfig> {
-  const { client } = getSupabaseClient();
-  try {
-    if (client) {
-      const { data } = await client
-        .from('platform_config')
-        .select('value')
-        .eq('key', 'platform_governance_rules')
-        .maybeSingle();
-
-      if (data?.value && typeof data.value === 'object') {
-        return data.value as PlatformGovernanceConfig;
-      }
-    }
-  } catch (err) {
-    console.warn('[governanceService] using local config:', err);
-  }
+  // configStore handles both key/value and config_key/config_value tables.
+  const remote = await loadConfig<PlatformGovernanceConfig>('platform_governance_rules');
+  if (remote && typeof remote === 'object') return remote;
 
   const local = localStorage.getItem(LOCAL_STORAGE_GOVERNANCE);
   if (local) {
@@ -65,17 +52,8 @@ export async function updateGovernanceConfig(
 
   localStorage.setItem(LOCAL_STORAGE_GOVERNANCE, JSON.stringify(updated));
 
-  const { client } = getSupabaseClient();
-  if (client) {
-    try {
-      await client.from('platform_config').upsert({
-        key: 'platform_governance_rules',
-        value: updated,
-        description: 'Global system governance and bandwidth parameters',
-      });
-    } catch (err) {
-      console.warn('[governanceService] cloud sync deferred:', err);
-    }
+  if (!(await saveConfig('platform_governance_rules', updated))) {
+    window.alert('Settings were saved on this device only. Check your connection and sign in again.');
   }
 
   return updated;

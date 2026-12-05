@@ -40,6 +40,15 @@ interface ChatMessageRow {
 
 type ChatListener = (state: ChatEngineState) => void;
 
+// chat_messages.id is a UUID column. getRandomValues also works over plain http.
+function newMessageId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 export const CHAT_ADMIN_ID = 'admin-governance-node';
 export const CHAT_ADMIN_NAME = 'Super Administrator';
 export const ALL_CLIENTS_ID = 'ALL_CLIENTS';
@@ -199,7 +208,7 @@ class ChatService {
     if (!supabase) return;
 
     try {
-      await supabase.from('chat_messages').upsert(
+      const { error } = await supabase.from('chat_messages').upsert(
         {
           id: msg.id,
           sender_id: msg.senderId,
@@ -214,6 +223,7 @@ class ChatService {
         },
         { onConflict: 'id' }
       );
+      if (error) window.alert(`Message was not delivered: ${error.message}`);
     } catch {
       // Message remains safely persisted in localStorage
     }
@@ -253,11 +263,6 @@ class ChatService {
     });
 
     this.channel
-      .on('broadcast', { event: 'chat-message' }, ({ payload }) => {
-        if (!payload) return;
-        const incoming = payload as ChatMessage;
-        this.mergeMessages([incoming]);
-      })
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'chat_messages' },
@@ -336,7 +341,7 @@ class ChatService {
     if (!trimmed) return;
 
     const msg: ChatMessage = {
-      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: newMessageId(),
       senderId: CHAT_ADMIN_ID,
       senderName: CHAT_ADMIN_NAME,
       senderRole: 'super_admin',
@@ -350,14 +355,6 @@ class ChatService {
     this.setDraft(recipientId, '');
     this.mergeMessages([msg]);
     await this.persistMessageToDatabase(msg);
-
-    if (this.channel) {
-      await this.channel.send({
-        type: 'broadcast',
-        event: 'chat-message',
-        payload: msg,
-      });
-    }
   }
 
   public async startVoiceRecording(): Promise<void> {
@@ -372,7 +369,7 @@ class ChatService {
     this.state.isRecordingVoice = false;
 
     const msg: ChatMessage = {
-      id: `voice-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: newMessageId(),
       senderId: CHAT_ADMIN_ID,
       senderName: CHAT_ADMIN_NAME,
       senderRole: 'super_admin',
@@ -385,14 +382,6 @@ class ChatService {
 
     this.mergeMessages([msg]);
     await this.persistMessageToDatabase(msg);
-
-    if (this.channel) {
-      await this.channel.send({
-        type: 'broadcast',
-        event: 'chat-message',
-        payload: msg,
-      });
-    }
   }
 
   public async broadcastTyping(recipientId: string): Promise<void> {

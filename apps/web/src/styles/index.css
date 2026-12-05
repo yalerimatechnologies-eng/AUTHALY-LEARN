@@ -94,3 +94,75 @@ body {
     opacity: 1;
   }
 }
+
+/* ---- Authentication screens: client (blue/charcoal) and administrator (silver) ---- */
+.authaly-client-stage,
+.authaly-silver-stage {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.authaly-client-stage {
+  background:
+    repeating-linear-gradient(135deg, rgba(255,255,255,0.045) 0 1px, transparent 1px 28px),
+    radial-gradient(120% 80% at 85% 0%, #0055ff 0%, transparent 60%),
+    linear-gradient(160deg, #06080c 0%, #0b1736 55%, #123a8f 100%);
+}
+.authaly-silver-stage {
+  background:
+    repeating-linear-gradient(45deg, rgba(13,16,23,0.035) 0 1px, transparent 1px 26px),
+    radial-gradient(90% 60% at 100% 0%, rgba(0,85,255,0.18) 0%, transparent 70%),
+    linear-gradient(165deg, #eef1f6 0%, #c3ccda 55%, #8e9aae 100%);
+}
+.authaly-perspective-stage { perspective: 1100px; }
+.authaly-card-shadow-plate {
+  position: absolute;
+  inset: 18px -8px -14px;
+  border-radius: 34px;
+  background: rgba(6,8,12,0.28);
+  filter: blur(18px);
+}
+.authaly-glass-card-3d,
+.authaly-client-card {
+  position: relative;
+  border: 1px solid rgba(255,255,255,0.9);
+  background: linear-gradient(150deg, #ffffff 0%, #eef1f7 45%, #d5dce8 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -3px 0 rgba(154,166,184,0.55),
+    0 2px 0 #aab4c5,
+    0 30px 60px -18px rgba(6,8,12,0.55);
+  transition: transform 0.15s ease-out;
+}
+.authaly-silver-stage input,
+.authaly-input {
+  background: #fff;
+  border: 1px solid #b9c2d2;
+  box-shadow: inset 0 2px 5px rgba(13,16,23,0.12), 0 1px 0 #fff;
+}
+.authaly-silver-stage input:focus,
+.authaly-input:focus {
+  outline: none;
+  border-color: #0055ff;
+  box-shadow: inset 0 2px 5px rgba(13,16,23,0.1), 0 0 0 4px rgba(0,85,255,0.22);
+}
+.authaly-silver-stage button:focus-visible,
+.authaly-client-stage button:focus-visible {
+  outline: 3px solid #0055ff;
+  outline-offset: 2px;
+}
+.authaly-btn-3d {
+  background: linear-gradient(180deg, #2a72ff, #0048d9);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 4px 0 #00309a, 0 10px 18px -8px rgba(0,48,154,0.8);
+}
+.authaly-btn-3d:hover:not(:disabled) { filter: brightness(1.08); }
+.authaly-btn-3d:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #00309a; }
+.authaly-orb { position: absolute; z-index: -1; border-radius: 9999px; pointer-events: none; }
+.authaly-orb-silver { width: 340px; height: 340px; left: -140px; top: -90px; background: radial-gradient(circle, rgba(255,255,255,0.9), transparent 70%); }
+.authaly-orb-blue { width: 380px; height: 380px; right: -160px; bottom: -120px; background: radial-gradient(circle, rgba(0,85,255,0.35), transparent 70%); }
+.authaly-orb-cyan { width: 220px; height: 220px; left: -60px; bottom: 5%; background: radial-gradient(circle, rgba(0,200,255,0.22), transparent 70%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .authaly-glass-card-3d { transform: none !important; transition: none; }
+  .authaly-btn-3d { transition: none; }
+}

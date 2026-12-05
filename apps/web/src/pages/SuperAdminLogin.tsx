@@ -216,6 +216,7 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onSuccess }) =
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
                       className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-charcoal-800/60 hover:text-charcoal-950"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -328,8 +329,8 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onSuccess }) =
         </div>
       </main>
 
-      <footer className="relative z-10 mt-8 text-center text-[11px] uppercase tracking-[0.25em] text-charcoal-800/40">
-        Authaly
+      <footer className="relative z-10 mt-8 text-center text-[11px] uppercase tracking-wider text-charcoal-900">
+        Powered by Yalerima Technologies Limited
       </footer>
     </div>
   );

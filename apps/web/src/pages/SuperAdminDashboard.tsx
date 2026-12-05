@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Menu, Signal } from 'lucide-react';
+import { NotificationBell } from '../components/NotificationBell';
 import { NavigationDrawer, type DashboardView } from '../components/dashboard/NavigationDrawer';
 import { AdminOverviewHub } from '../components/dashboard/AdminOverviewHub';
 import { LiveBroadcastView } from '../components/dashboard/LiveBroadcastView';
@@ -152,6 +153,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
+            <NotificationBell
+              onOpen={(tab) => {
+                if (tab === 'chat' || tab === 'clients') setCurrentView(tab);
+              }}
+            />
             <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-charcoal-600 bg-silver-100 px-2.5 py-1 rounded-lg border border-silver-200">
               <Signal className="h-3.5 w-3.5 text-electric-blue" />
               {audioState.audioBitrateKbps} kbps profile
