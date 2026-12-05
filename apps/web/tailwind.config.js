@@ -6,7 +6,7 @@ export default {
       colors: {
         silver: {
           50: '#F9FAFC',
-          100: '#F2F4F8',
+          100: 'rgb(var(--au-surface) / <alpha-value>)',
           200: '#E4E8F0',
           300: '#CFD6E3',
           400: '#9AA6B8',
@@ -17,9 +17,13 @@ export default {
           950: '#06080C',
         },
         electric: {
-          blue: '#0055FF',
-          cyan: '#00C8FF',
+          blue: 'rgb(var(--au-accent) / <alpha-value>)',
+          cyan: 'rgb(var(--au-highlight) / <alpha-value>)',
         },
+      },
+      borderRadius: {
+        '2xl': 'calc(var(--au-radius) * 2 / 3)',
+        '3xl': 'var(--au-radius)',
       },
       boxShadow: {
         'glass-3d':

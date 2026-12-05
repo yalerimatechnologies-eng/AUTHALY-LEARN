@@ -4,6 +4,9 @@ import { SuperAdminDashboard } from './pages/SuperAdminDashboard';
 import { getSupabaseClient, restoreSuperAdmin, signOutSuperAdmin } from './services/authService';
 import { StudentApp } from './pages/StudentApp';
 
+// Loaded only on /owner, so other users never download the maintenance code.
+const OwnerApp = React.lazy(() => import('./owner/OwnerApp'));
+
 const AdminApp: React.FC = () => {
   const [adminSession, setAdminSession] = useState<AuthenticatedAdminSession | null>(null);
   const [restoring, setRestoring] = useState(true);
@@ -61,5 +64,15 @@ const AdminApp: React.FC = () => {
 };
 
 // Administrator console lives under /nexa-*; every other path is the learner app.
-export const App: React.FC = () =>
-  window.location.pathname.startsWith('/nexa') ? <AdminApp /> : <StudentApp />;
+// Owner maintenance lives under /owner.
+export const App: React.FC = () => {
+  const path = window.location.pathname;
+  if (/^\/owner(\/|$)/.test(path)) {
+    return (
+      <React.Suspense fallback={<p role="status" className="p-6">Loading…</p>}>
+        <OwnerApp />
+      </React.Suspense>
+    );
+  }
+  return path.startsWith('/nexa') ? <AdminApp /> : <StudentApp />;
+};

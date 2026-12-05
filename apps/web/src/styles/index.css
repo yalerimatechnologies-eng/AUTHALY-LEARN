@@ -3,19 +3,25 @@
 @tailwind utilities;
 
 :root {
+  /* Defaults; the Owner's published theme overrides these. */
+  --au-accent: 0 85 255;
+  --au-highlight: 0 200 255;
+  --au-surface: 242 244 248;
+  --au-radius: 24px;
+  --au-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --color-silver-surface: #F8FAFC;
   --color-silver-border: #E2E8F0;
-  --color-electric-blue: #0055FF;
-  --color-electric-cyan: #00C8FF;
+  --color-electric-blue: rgb(var(--au-accent));
+  --color-electric-cyan: rgb(var(--au-highlight));
   --color-obsidian: #06080C;
 }
 
 body {
   margin: 0;
   padding: 0;
-  background-color: #F8FAFC;
+  background-color: rgb(var(--au-surface));
   color: #0F172A;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--au-font);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
@@ -61,7 +67,7 @@ body {
 .authaly-glow-blue {
   width: 320px;
   height: 320px;
-  background: radial-gradient(circle, #0055FF 0%, transparent 70%);
+  background: radial-gradient(circle, rgb(var(--au-accent)) 0%, transparent 70%);
   top: -80px;
   right: -60px;
 }
@@ -80,7 +86,7 @@ body {
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background-color: #0055FF;
+  background-color: rgb(var(--au-accent));
   animation: authaly-typing-bounce 1.2s infinite ease-in-out;
 }
 
@@ -105,13 +111,13 @@ body {
 .authaly-client-stage {
   background:
     repeating-linear-gradient(135deg, rgba(255,255,255,0.045) 0 1px, transparent 1px 28px),
-    radial-gradient(120% 80% at 85% 0%, #0055ff 0%, transparent 60%),
+    radial-gradient(120% 80% at 85% 0%, rgb(var(--au-accent)) 0%, transparent 60%),
     linear-gradient(160deg, #06080c 0%, #0b1736 55%, #123a8f 100%);
 }
 .authaly-silver-stage {
   background:
     repeating-linear-gradient(45deg, rgba(13,16,23,0.035) 0 1px, transparent 1px 26px),
-    radial-gradient(90% 60% at 100% 0%, rgba(0,85,255,0.18) 0%, transparent 70%),
+    radial-gradient(90% 60% at 100% 0%, rgb(var(--au-accent) / 0.18) 0%, transparent 70%),
     linear-gradient(165deg, #eef1f6 0%, #c3ccda 55%, #8e9aae 100%);
 }
 .authaly-perspective-stage { perspective: 1100px; }
@@ -143,12 +149,12 @@ body {
 .authaly-silver-stage input:focus,
 .authaly-input:focus {
   outline: none;
-  border-color: #0055ff;
-  box-shadow: inset 0 2px 5px rgba(13,16,23,0.1), 0 0 0 4px rgba(0,85,255,0.22);
+  border-color: rgb(var(--au-accent));
+  box-shadow: inset 0 2px 5px rgba(13,16,23,0.1), 0 0 0 4px rgb(var(--au-accent) / 0.22);
 }
 .authaly-silver-stage button:focus-visible,
 .authaly-client-stage button:focus-visible {
-  outline: 3px solid #0055ff;
+  outline: 3px solid rgb(var(--au-accent));
   outline-offset: 2px;
 }
 .authaly-btn-3d {
@@ -159,8 +165,8 @@ body {
 .authaly-btn-3d:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #00309a; }
 .authaly-orb { position: absolute; z-index: -1; border-radius: 9999px; pointer-events: none; }
 .authaly-orb-silver { width: 340px; height: 340px; left: -140px; top: -90px; background: radial-gradient(circle, rgba(255,255,255,0.9), transparent 70%); }
-.authaly-orb-blue { width: 380px; height: 380px; right: -160px; bottom: -120px; background: radial-gradient(circle, rgba(0,85,255,0.35), transparent 70%); }
-.authaly-orb-cyan { width: 220px; height: 220px; left: -60px; bottom: 5%; background: radial-gradient(circle, rgba(0,200,255,0.22), transparent 70%); }
+.authaly-orb-blue { width: 380px; height: 380px; right: -160px; bottom: -120px; background: radial-gradient(circle, rgb(var(--au-accent) / 0.35), transparent 70%); }
+.authaly-orb-cyan { width: 220px; height: 220px; left: -60px; bottom: 5%; background: radial-gradient(circle, rgb(var(--au-highlight) / 0.22), transparent 70%); }
 
 @media (prefers-reduced-motion: reduce) {
   .authaly-glass-card-3d { transform: none !important; transition: none; }
