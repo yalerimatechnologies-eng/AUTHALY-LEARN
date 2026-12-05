@@ -37,6 +37,10 @@ export const App: React.FC = () => {
   const [studentNotice, setStudentNotice] = useState<string | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
 
+  const [recovering] = useState(
+    () => studentMode && new URLSearchParams(window.location.search).has('reset')
+  );
+
   // Restore the session after a refresh. Admin restore requires a verified role AND aal2.
   useEffect(() => {
     let cancelled = false;
@@ -117,6 +121,10 @@ export const App: React.FC = () => {
   }
 
   if (studentMode) {
+    // Opened from a password-reset email: choose the new password before anything else.
+    if (recovering) {
+      return <StudentAuth initialMode="newPassword" onSuccess={setStudentSession} />;
+    }
     if (!studentSession) {
       return <StudentAuth initialNotice={studentNotice} onSuccess={setStudentSession} />;
     }

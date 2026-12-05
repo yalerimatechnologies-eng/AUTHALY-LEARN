@@ -1,107 +1,194 @@
 import React, { useState } from 'react';
 import { AuthalyError, toSafeMessage, ROUTES } from '@authaly/shared';
-import { registerStudent, signInStudent, type StudentSession } from '../services/authService';
+import {
+  registerStudent,
+  requestPasswordReset,
+  signInStudent,
+  updatePassword,
+  type StudentSession,
+} from '../services/authService';
+
+type Mode = 'login' | 'register' | 'reset' | 'newPassword';
 
 interface Props {
+  initialMode?: Mode;
   initialNotice?: string | null;
   onSuccess: (session: StudentSession) => void;
 }
 
-export const StudentAuth: React.FC<Props> = ({ initialNotice = null, onSuccess }) => {
-  const [mode, setMode] = useState<'login' | 'register'>(
-    window.location.pathname === ROUTES.studentRegister ? 'register' : 'login'
+const RULES: [string, (p: string) => boolean][] = [
+  ['At least 8 characters', (p) => p.length >= 8],
+  ['An uppercase letter', (p) => /[A-Z]/.test(p)],
+  ['A lowercase letter', (p) => /[a-z]/.test(p)],
+  ['A number', (p) => /[0-9]/.test(p)],
+  ['A symbol', (p) => /[^A-Za-z0-9\s]/.test(p)],
+];
+
+const TITLES: Record<Mode, string> = {
+  login: 'Login',
+  register: 'Create account',
+  reset: 'Send reset link',
+  newPassword: 'Save new password',
+};
+
+const STAGES = ['Validating your details', 'Creating your account', 'Signing you in'];
+
+const field = 'authaly-input w-full rounded-xl px-4 py-3 text-base text-charcoal-950';
+const link = 'min-h-[44px] text-sm font-semibold text-electric-blue';
+
+// The percentage counts finished stages only; the spinner covers time we cannot measure.
+const ProgressRing: React.FC<{ stage: number }> = ({ stage }) => {
+  const percent = Math.round((stage / STAGES.length) * 100);
+  const length = 2 * Math.PI * 34;
+  return (
+    <div role="status" className="flex flex-col items-center gap-2">
+      <div className="relative h-24 w-24">
+        <svg viewBox="0 0 80 80" className="h-full w-full -rotate-90">
+          <circle cx="40" cy="40" r="34" fill="none" stroke="#E2E8F0" strokeWidth="8" />
+          <circle cx="40" cy="40" r="34" fill="none" stroke="#0055FF" strokeWidth="8" strokeLinecap="round"
+            strokeDasharray={length} strokeDashoffset={length * (1 - percent / 100)} />
+        </svg>
+        <span aria-hidden="true" className="absolute inset-3 animate-spin rounded-full border-2 border-transparent border-t-electric-blue motion-reduce:animate-none" />
+        <span className="absolute inset-0 flex items-center justify-center text-sm font-bold">{percent}%</span>
+      </div>
+      <p className="text-sm font-semibold">{STAGES[Math.min(stage, STAGES.length - 1)]}…</p>
+    </div>
+  );
+};
+
+export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null, onSuccess }) => {
+  const [mode, setMode] = useState<Mode>(
+    initialMode ?? (window.location.pathname === ROUTES.studentRegister ? 'register' : 'login')
   );
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState(0);
   const [error, setError] = useState<string | null>(initialNotice);
   const [info, setInfo] = useState<string | null>(null);
+
+  const choosing = mode === 'register' || mode === 'newPassword';
+  const passed = RULES.filter(([, test]) => test(password)).length;
+
+  const switchTo = (next: Mode) => {
+    setMode(next);
+    setPassword('');
+    setConfirm('');
+    setError(null);
+    setInfo(null);
+  };
+
+  const validate = (): string | null => {
+    if (mode === 'register' && fullName.trim().length < 2) return 'Enter your full name.';
+    if (mode !== 'newPassword' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return 'Enter a valid email address.';
+    if (mode === 'login' && !password) return 'Enter your password.';
+    if (choosing && passed < RULES.length) return 'Your password does not meet all the requirements yet.';
+    if (choosing && password !== confirm) return 'The passwords do not match.';
+    return null;
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    setBusy(true);
-    setError(null);
     setInfo(null);
+    const invalid = validate();
+    setError(invalid);
+    if (invalid) return;
+    setBusy(true);
     try {
-      if (mode === 'register') {
+      if (mode === 'login') {
+        onSuccess(await signInStudent(email, password));
+      } else if (mode === 'register') {
+        setStage(1);
         const { needsEmailConfirmation } = await registerStudent(fullName, email, password);
         if (needsEmailConfirmation) {
-          setInfo('Account created. Check your email to confirm it, then sign in.');
-          setMode('login');
-          setPassword('');
-          return;
+          switchTo('login');
+          setInfo('Account created. Open the confirmation link we sent to your email, then sign in here.');
+        } else {
+          setStage(2);
+          onSuccess(await signInStudent(email, password));
         }
+      } else if (mode === 'reset') {
+        await requestPasswordReset(email);
+        setInfo('If that account exists, a reset link has been sent. Open it in this same browser.');
+      } else {
+        await updatePassword(password);
+        window.location.replace('/');
       }
-      onSuccess(await signInStudent(email, password));
     } catch (err) {
       setError(err instanceof AuthalyError ? err.safeMessage : toSafeMessage(err));
     } finally {
       setBusy(false);
+      setStage(0);
     }
   };
 
-  const field =
-    'w-full min-h-[48px] rounded-xl border border-[#E2E8F0] bg-white px-4 text-base text-[#0A0D14] focus:outline-none focus:ring-2 focus:ring-[#0055FF]';
-
   return (
-    <main className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-4">
-      <div className="w-full max-w-md rounded-3xl bg-white border border-[#E2E8F0] shadow-sm p-6 sm:p-8">
-        <div className="text-center mb-6">
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#06080C]">Authaly</h1>
-          <p className="text-sm text-[#64748B] mt-1">
-            {mode === 'login' ? 'Sign in to your learning space' : 'Create your student account'}
-          </p>
-        </div>
+    <main className="authaly-client-stage flex min-h-screen flex-col items-center justify-center px-4 py-8">
+      <div className="authaly-client-card w-full max-w-md space-y-5 rounded-[32px] p-7 sm:p-10">
+        <img src="/brand/autar-logo.png" alt="Authaly" className="mx-auto h-24 w-auto object-contain" />
+        <p className="text-center text-3xl font-extrabold tracking-[0.2em] text-charcoal-950">AUTHALY</p>
+        <h1 className="text-center text-xl font-bold">
+          {mode === 'login' ? 'Student login' : mode === 'register' ? 'Create your account' : mode === 'reset' ? 'Reset password' : 'Set a new password'}
+        </h1>
 
-        <form onSubmit={submit} className="space-y-4" noValidate>
+        {busy && mode === 'register' && <ProgressRing stage={stage} />}
+
+        <form onSubmit={submit} className="space-y-3" noValidate>
           {mode === 'register' && (
-            <label className="block">
-              <span className="text-xs font-semibold text-[#0A0D14]">Full name</span>
-              <input className={field} value={fullName} autoComplete="name" onChange={(e) => setFullName(e.target.value)} />
-            </label>
+            <input className={field} aria-label="Full name" placeholder="Full name" autoComplete="name" maxLength={80} value={fullName} onChange={(e) => setFullName(e.target.value)} />
           )}
-          <label className="block">
-            <span className="text-xs font-semibold text-[#0A0D14]">Email</span>
-            <input className={field} type="email" value={email} autoComplete="email" inputMode="email" onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          <label className="block">
-            <span className="text-xs font-semibold text-[#0A0D14]">Password</span>
-            <input
-              className={field}
-              type="password"
-              value={password}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
+          {mode !== 'newPassword' && (
+            <input className={field} aria-label="Email" placeholder="Email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          )}
+          {mode !== 'reset' && (
+            <div className="relative">
+              <input className={`${field} pr-16`} aria-label="Password" placeholder="Password" type={show ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button type="button" className="absolute inset-y-0 right-3 text-xs font-bold text-electric-blue" aria-pressed={show} onClick={() => setShow(!show)}>
+                {show ? 'Hide' : 'Show'}
+              </button>
+            </div>
+          )}
+          {choosing && (
+            <>
+              <input className={field} aria-label="Confirm password" placeholder="Confirm password" type={show ? 'text' : 'password'} autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+              <ul className="text-xs">
+                {RULES.map(([label, test]) => (
+                  <li key={label} className={test(password) ? 'text-emerald-700' : 'text-slate-500'}>
+                    {test(password) ? '✓' : '○'} {label}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
 
-          {error && <p role="alert" className="text-sm text-red-700 bg-red-50 rounded-xl px-3 py-2">{error}</p>}
-          {info && <p role="status" className="text-sm text-[#0A0D14] bg-[#EEF4FF] rounded-xl px-3 py-2">{info}</p>}
+          {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          {info && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{info}</p>}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full min-h-[48px] rounded-xl bg-[#0055FF] text-white font-semibold disabled:opacity-60"
-          >
-            {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
+          <button type="submit" disabled={busy} className="authaly-btn-3d w-full rounded-xl bg-electric-blue px-4 py-3 text-sm font-bold text-white disabled:opacity-60">
+            {busy ? 'Please wait…' : TITLES[mode]}
           </button>
         </form>
 
-        <button
-          type="button"
-          onClick={() => {
-            setMode(mode === 'login' ? 'register' : 'login');
-            setError(null);
-            setInfo(null);
-          }}
-          className="mt-4 w-full min-h-[44px] text-sm font-semibold text-[#0055FF]"
-        >
-          {mode === 'login' ? 'New here? Create an account' : 'Already registered? Sign in'}
-        </button>
-        <p className="mt-4 text-center text-[11px] text-[#64748B]">Powered by Yalerima Technologies Limited</p>
+        {!busy && (
+          <div className="flex flex-wrap justify-between gap-2">
+            {mode === 'newPassword' ? (
+              <button type="button" className={link} onClick={() => window.location.replace('/')}>Back to sign in</button>
+            ) : (
+              <button type="button" className={link} onClick={() => switchTo(mode === 'login' ? 'register' : 'login')}>
+                {mode === 'login' ? 'Create account' : 'Back to sign in'}
+              </button>
+            )}
+            {mode === 'login' && (
+              <button type="button" className={link} onClick={() => switchTo('reset')}>Forgot password?</button>
+            )}
+          </div>
+        )}
       </div>
+      <p className="mt-6 text-center text-xs text-white/80">Powered by Yalerima Technologies Limited</p>
     </main>
   );
 };

@@ -293,6 +293,40 @@ export async function restoreStudentSession(): Promise<StudentRestoreResult> {
   return loadStudentAccess(client, userData.user.id, userData.user.email ?? '');
 }
 
+// Turns Supabase auth failures into actionable text without exposing internals.
+export function authMessage(error: unknown, fallback: string): string {
+  const raw = error instanceof Error ? error.message : '';
+  console.warn('[authaly:auth]', raw);
+  if (/already (been )?registered|already exists/i.test(raw)) return 'This email is already registered. Sign in or reset your password.';
+  if (/invalid login|invalid credentials/i.test(raw)) return 'Invalid email or password.';
+  if (/not confirmed/i.test(raw)) return 'Confirm your email first: open the link we sent you.';
+  if (/rate limit|too many|security purposes/i.test(raw)) return 'Too many attempts or emails. Wait a while, then try again.';
+  if (/database error/i.test(raw)) return 'The server could not save your account (database setup). Tell the administrator.';
+  if (/signups? (is |are )?(not allowed|disabled)/i.test(raw)) return 'New registrations are turned off. Contact the administrator.';
+  if (/sending (confirmation|recovery)/i.test(raw)) return 'The email could not be sent. Tell the administrator.';
+  if (/api key/i.test(raw)) return 'The app is not configured correctly (API key). Tell the administrator.';
+  if (/session missing/i.test(raw)) return 'This reset link is no longer valid. Request a new one.';
+  if (/password/i.test(raw)) return 'Choose a stronger password that you have not used before.';
+  if (/network|fetch|timeout/i.test(raw)) return 'Network error. Check your connection and try again.';
+  return fallback;
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  const { client, configError } = getSupabaseClient();
+  if (!client) throw new AuthalyError('CONFIG_MISSING', configError ?? 'Supabase configuration missing.');
+  const { error } = await client.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+    redirectTo: `${window.location.origin}/?reset=1`,
+  });
+  if (error) throw new AuthalyError('AUTH_FAILED', authMessage(error, 'Could not send the reset email.'));
+}
+
+export async function updatePassword(password: string): Promise<void> {
+  const { client, configError } = getSupabaseClient();
+  if (!client) throw new AuthalyError('CONFIG_MISSING', configError ?? 'Supabase configuration missing.');
+  const { error } = await client.auth.updateUser({ password });
+  if (error) throw new AuthalyError('AUTH_FAILED', authMessage(error, 'Could not update the password.'));
+}
+
 export async function registerStudent(
   fullName: string,
   email: string,
@@ -311,10 +345,14 @@ export async function registerStudent(
   const { data, error } = await client.auth.signUp({
     email: mail,
     password,
-    options: { data: { full_name: name } },
+    options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/` },
   });
   if (error) {
-    throw new AuthalyError('AUTH_FAILED', toSafeMessage(error, 'Registration failed. Please try again.'));
+    throw new AuthalyError('AUTH_FAILED', authMessage(error, 'Registration failed. Please try again.'));
+  }
+  // With email confirmation on, Supabase hides duplicates behind an empty identity list.
+  if (!data.session && data.user?.identities?.length === 0) {
+    throw new AuthalyError('AUTH_FAILED', 'This email may already be registered. Sign in or reset your password.');
   }
   return { needsEmailConfirmation: !data.session };
 }
@@ -325,7 +363,7 @@ export async function signInStudent(email: string, password: string): Promise<St
 
   const { data, error } = await client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
   if (error || !data.user) {
-    throw new AuthalyError('AUTH_FAILED', toSafeMessage(error, 'Invalid email or password.'));
+    throw new AuthalyError('AUTH_FAILED', authMessage(error, 'Could not sign you in. Please try again.'));
   }
 
   let access: StudentRestoreResult;
