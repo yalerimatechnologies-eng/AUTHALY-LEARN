@@ -16,18 +16,20 @@ import { ROUTES } from '@authaly/shared';
 
 type Boot = 'loading' | 'ready';
 
-function isStudentPath(path: string): boolean {
+// Administrator surfaces live only under their dedicated secure paths.
+// Every other path (including "/") is the public client entry.
+function isAdminPath(path: string): boolean {
   return (
-    path === ROUTES.studentLogin ||
-    path === ROUTES.studentRegister ||
-    path === ROUTES.studentHome ||
-    path.startsWith(`${ROUTES.studentHome}/`)
+    path === ROUTES.superAdminLogin ||
+    path.startsWith(`${ROUTES.superAdminLogin}/`) ||
+    path === ROUTES.superAdminDashboard ||
+    path.startsWith(`${ROUTES.superAdminDashboard}/`)
   );
 }
 
 export const App: React.FC = () => {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
-  const studentMode = isStudentPath(path);
+  const studentMode = !isAdminPath(path);
 
   const [boot, setBoot] = useState<Boot>('loading');
   const [adminSession, setAdminSession] = useState<AuthenticatedAdminSession | null>(null);
