@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { LogOut, ShieldCheck, User } from 'lucide-react';
+import { BookOpen, ChevronRight, LogOut, ShieldCheck, User } from 'lucide-react';
 import { errorText, updateName } from '../../services/studentService';
 import { disableFactor, enabledFactorId, startEnrolment, verifyCode } from '../../services/securityService';
 
 const input = 'authaly-input min-h-[48px] w-full rounded-xl px-3 text-base text-[#0A0D14]';
 const primary = 'authaly-btn-3d min-h-[46px] rounded-xl px-5 text-sm font-bold text-white disabled:opacity-50';
 
-export const Profile: React.FC<{ userId: string; name: string; email: string; onName: (n: string) => void; onSignOut: () => void }> = ({
-  userId, name, email, onName, onSignOut,
+export const Profile: React.FC<{ userId: string; name: string; email: string; onName: (n: string) => void; onSignOut: () => void; onQuran: () => void }> = ({
+  userId, name, email, onName, onSignOut, onQuran,
 }) => {
   const [draft, setDraft] = useState(name);
   const [saved, setSaved] = useState('');
@@ -35,6 +35,15 @@ export const Profile: React.FC<{ userId: string; name: string; email: string; on
 
   return (
     <div className="authaly-dash min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <button type="button" onClick={onQuran} className="authaly-hero flex w-full items-center gap-3 text-left">
+        <BookOpen className="h-8 w-8" />
+        <span className="flex-1">
+          <span className="block text-lg font-bold">Quran Hub</span>
+          <span className="block text-xs opacity-80">Read and recite to your teacher</span>
+        </span>
+        <ChevronRight className="h-5 w-5" />
+      </button>
+
       <form
         className="authaly-glass space-y-3 p-5"
         onSubmit={(e) => {

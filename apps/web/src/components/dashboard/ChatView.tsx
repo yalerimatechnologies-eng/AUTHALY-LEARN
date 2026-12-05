@@ -11,7 +11,10 @@ import {
   Users,
   UserCheck,
   CheckCircle2,
+  Trash2,
+  ListChecks,
 } from 'lucide-react';
+import { ChatManager } from './ChatManager';
 import {
   ALL_CLIENTS_ID,
   ALL_CLIENTS_LABEL,
@@ -60,6 +63,7 @@ export const ChatView: React.FC = () => {
     };
   }, [voicePreview]);
   const [showProfileDrawer, setShowProfileDrawer] = useState(false);
+  const [managing, setManaging] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -173,6 +177,10 @@ export const ChatView: React.FC = () => {
           {chatState.lastError}
         </div>
       )}
+      <button type="button" onClick={() => setManaging(!managing)} className="inline-flex items-center gap-2 self-end rounded-xl bg-white px-4 py-2 text-xs font-bold shadow-sm">
+        <ListChecks className="h-4 w-4 text-[#0055FF]" /> Manage chats
+      </button>
+      {managing && <ChatManager clients={clients} onClose={() => setManaging(false)} />}
       {/* Top Mode Selection Bar: Chat with All Clients OR Select Individual Client */}
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-3 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
@@ -479,10 +487,19 @@ export const ChatView: React.FC = () => {
                         </p>
                       )}
                       <div
-                        className={`text-[10px] mt-1.5 text-right ${
-                          isAdmin ? 'text-slate-400' : 'text-[#94A3B8]'
+                        className={`text-[10px] mt-1.5 flex items-center justify-end gap-2 ${
+                          isAdmin ? 'text-slate-200' : 'text-[#94A3B8]'
                         }`}
                       >
+                        {msg.status === 'sent' && (
+                          <button
+                            type="button"
+                            aria-label="Delete message"
+                            onClick={() => { if (window.confirm('Permanently delete this message for everyone?')) void chatEngine.deleteMessages([msg.id]); }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         {new Date(msg.createdAt).toLocaleTimeString([], {
                           hour: '2-digit',
                           minute: '2-digit',

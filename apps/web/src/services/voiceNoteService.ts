@@ -58,7 +58,7 @@ class VoiceNoteRecorderService {
     }
 
     this.rawStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...({ voiceIsolation: true } as MediaTrackConstraints) },
       video: false,
     });
 
@@ -90,7 +90,7 @@ class VoiceNoteRecorderService {
     this.chunks = [];
     this.mediaRecorder = new MediaRecorder(recordStream, {
       ...(mimeType ? { mimeType } : {}),
-      audioBitsPerSecond: 16000,
+      audioBitsPerSecond: 32000,
     });
     this.mediaRecorder.ondataavailable = (event: BlobEvent) => {
       if (event.data && event.data.size > 0) this.chunks.push(event.data);

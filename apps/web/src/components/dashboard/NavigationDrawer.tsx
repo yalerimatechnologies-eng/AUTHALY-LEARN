@@ -15,6 +15,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Wifi,
+  BookOpen,
 } from 'lucide-react';
 
 export type DashboardView =
@@ -26,7 +27,8 @@ export type DashboardView =
   | 'chat'
   | 'clients'
   | 'peers'
-  | 'settings';
+  | 'settings'
+  | 'quran';
 
 interface NavigationDrawerProps {
   currentView: DashboardView;
@@ -53,6 +55,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
     { id: 'overview' as DashboardView, label: 'Mission Control', icon: LayoutDashboard },
     { id: 'live_audio' as DashboardView, label: 'Live Broadcast', icon: Radio },
     { id: 'chat' as DashboardView, label: 'Live Chat Center', icon: MessageCircle },
+    { id: 'quran' as DashboardView, label: 'Quran Hub', icon: BookOpen },
     { id: 'vault_materials' as DashboardView, label: 'Materials Vault', icon: HardDrive },
     { id: 'clients' as DashboardView, label: 'Client Directory', icon: Users },
     { id: 'quizzes' as DashboardView, label: 'Quizzes & Tests', icon: HelpCircle },

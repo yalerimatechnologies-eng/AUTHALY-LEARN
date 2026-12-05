@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell } from 'lucide-react';
+import { Bell, Trash2 } from 'lucide-react';
 import { getSupabaseClient } from '../services/authService';
 
 interface Notice {
@@ -43,6 +43,7 @@ export const NotificationBell: React.FC<{ onOpen: (tab: string) => void }> = ({ 
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [problem, setProblem] = useState('');
+  const [history, setHistory] = useState(false);
   const [volume, setVolume] = useState(() => Number(readPref('authaly.volume') ?? '0.5'));
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
@@ -71,6 +72,7 @@ export const NotificationBell: React.FC<{ onOpen: (tab: string) => void }> = ({ 
     // RLS limits realtime events to this user's own rows.
     const channel = client
       .channel(`notifications-${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'notifications' }, () => void load())
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, () => {
         chime(volumeRef.current);
         void load();
@@ -90,6 +92,17 @@ export const NotificationBell: React.FC<{ onOpen: (tab: string) => void }> = ({ 
     if (error) setProblem(error.message);
     else await load();
   };
+
+  const remove = async (id: string | null) => {
+    const { client } = getSupabaseClient();
+    if (!client) return;
+    const { error } = await client.rpc('delete_notifications', { p_id: id });
+    if (error) setProblem(error.message);
+    else await load();
+  };
+
+  const shown = items.filter((n) => Boolean(n.read_at) === history);
+  const tabStyle = (active: boolean) => `flex-1 rounded-full py-1 text-xs font-bold ${active ? 'bg-[#0055FF] text-white' : 'bg-slate-100'}`;
 
   return (
     <div className="relative inline-block text-left">
@@ -111,18 +124,27 @@ export const NotificationBell: React.FC<{ onOpen: (tab: string) => void }> = ({ 
             <button type="button" className="font-bold text-electric-blue" onClick={() => chime(volume)}>Test</button>
           </div>
           {problem && <p role="alert" className="py-2 text-red-700">{problem} <button type="button" className="font-bold underline" onClick={() => void load()}>Retry</button></p>}
-          {!problem && items.length === 0 && <p className="py-4 text-slate-500">No notifications yet.</p>}
-          {items.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              className={`block w-full border-t border-silver-200 py-2 text-left ${n.read_at ? 'opacity-60' : 'font-semibold'}`}
-              onClick={() => { void markRead(n.id); setIsOpen(false); onOpen(n.tab); }}
-            >
-              <span className="block">{n.title}</span>
-              {n.body && <span className="block break-words text-xs font-normal">{n.body}</span>}
-              <span className="block text-[11px] font-normal text-slate-500">{new Date(n.created_at).toLocaleString()}</span>
-            </button>
+          <div className="flex gap-2 pb-2">
+            <button type="button" className={tabStyle(!history)} onClick={() => setHistory(false)}>New</button>
+            <button type="button" className={tabStyle(history)} onClick={() => setHistory(true)}>History</button>
+          </div>
+          {history && shown.length > 0 && (
+            <button type="button" className="pb-2 text-xs font-bold text-red-600" onClick={() => { if (window.confirm('Delete all notification history?')) void remove(null); }}>Delete history</button>
+          )}
+          {!problem && shown.length === 0 && <p className="py-4 text-center text-slate-500">{history ? 'No history.' : 'Nothing new.'}</p>}
+          {shown.map((n) => (
+            <div key={n.id} className="flex items-start gap-2 border-t border-silver-200 py-2">
+              <button
+                type="button"
+                className={`min-w-0 flex-1 text-left ${n.read_at ? 'opacity-70' : 'font-semibold'}`}
+                onClick={() => { void markRead(n.id); setIsOpen(false); onOpen(n.tab); }}
+              >
+                <span className="block">{n.title}</span>
+                {n.body && <span className="block break-words text-xs font-normal">{n.body}</span>}
+                <span className="block text-[11px] font-normal text-slate-500">{new Date(n.created_at).toLocaleString()}</span>
+              </button>
+              <button type="button" aria-label="Delete notification" className="p-1 text-red-600" onClick={() => void remove(n.id)}><Trash2 className="h-4 w-4" /></button>
+            </div>
           ))}
         </div>
       )}

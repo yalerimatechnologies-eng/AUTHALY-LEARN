@@ -17,6 +17,7 @@ import { ChatAudio } from '../components/ChatAudio';
 import { NotificationBell } from '../components/NotificationBell';
 import { Learning, type LearningTab } from '../components/student/Learning';
 import { LiveRoom } from '../components/student/LiveRoom';
+import { QuranHub } from '../components/student/QuranHub';
 
 const TABS = [
   ['home', 'Home', Home],
@@ -26,7 +27,7 @@ const TABS = [
   ['live', 'Live', Radio],
   ['chat', 'Chat', MessageCircle],
 ] as const;
-type Tab = (typeof TABS)[number][0] | 'profile';
+type Tab = (typeof TABS)[number][0] | 'profile' | 'quran';
 
 interface Props {
   session: StudentSession;
@@ -61,7 +62,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
   const endRef = useRef<HTMLDivElement | null>(null);
   const uid = session.userId;
   const [tab, setTab] = useState<Tab>('home');
-  const learningTab: LearningTab | null = tab === 'chat' || tab === 'live' || tab === 'profile' ? null : tab;
+  const learningTab: LearningTab | null = tab === 'chat' || tab === 'live' || tab === 'profile' || tab === 'quran' ? null : tab;
   const [name, setName] = useState(session.fullName);
   const [network, setNetwork] = useState(navigator.onLine);
   useEffect(() => {
@@ -217,7 +218,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
             {network ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
             {!network ? 'Offline' : online ? 'Connected' : 'Connecting'}
           </span>
-          <NotificationBell onOpen={(target) => setTab(TABS.find(([id]) => id === target)?.[0] ?? 'home')} />
+          <NotificationBell onOpen={(target) => setTab(target === 'quran' || target === 'profile' ? target : TABS.find(([id]) => id === target)?.[0] ?? 'home')} />
           <button type="button" aria-label="Profile and settings" onClick={() => setTab('profile')} className="p-1">
             <UserCircle className={`h-7 w-7 ${tab === 'profile' ? 'text-[#0055FF]' : 'text-slate-600'}`} />
           </button>
@@ -227,8 +228,9 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
       <main className="flex-1 flex flex-col max-w-2xl w-full mx-auto min-h-0">
         <Learning tab={learningTab} onReady={onContentReady} />
         {tab === 'profile' && (
-          <Profile userId={uid} name={name} email={session.email} onName={setName} onSignOut={() => void onSignOut()} />
+          <Profile userId={uid} name={name} email={session.email} onName={setName} onSignOut={() => void onSignOut()} onQuran={() => setTab('quran')} />
         )}
+        {tab === 'quran' && <QuranHub userId={uid} onBack={() => setTab('profile')} />}
         <LiveRoom visible={tab === 'live'} userId={uid} />
         {tab === 'chat' && (
         <>
@@ -300,6 +302,9 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
                       <button type="button" className="rounded-full px-3 py-1" onClick={() => { setReplyTo(m); setSelected(null); }}>Reply</button>
                       {m.messageType === 'text' && (
                         <button type="button" className="rounded-full px-3 py-1" onClick={() => void copy(m)}>{copied === m.id ? 'Copied' : 'Copy'}</button>
+                      )}
+                      {mine && (
+                        <button type="button" className="rounded-full px-3 py-1 text-red-600" onClick={() => { if (window.confirm('Delete this message for everyone? This cannot be undone.')) void chatEngine.deleteMessages([m.id]); }}>Delete</button>
                       )}
                     </div>
                   )}

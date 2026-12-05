@@ -9,6 +9,7 @@ import {
   Signal,
   Sliders,
 } from 'lucide-react';
+import { RaisedHands } from './RaisedHands';
 import { type P2PAudioBroadcastState, p2pAudio } from '../../services/p2pAudioService';
 import { calculateAudioBudget, formatDuration } from '../../services/bandwidthMonitor';
 
@@ -39,6 +40,7 @@ export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {audioState.isBroadcasting && <RaisedHands />}
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2">
@@ -163,7 +165,7 @@ export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({
               />
             </div>
             <div className="text-[11px] text-[#64748B] mt-1.5">
-              Noise gate + 3.2 kHz vocal clarity active
+              Noise reduction and voice clarity on
             </div>
           </div>
         </div>

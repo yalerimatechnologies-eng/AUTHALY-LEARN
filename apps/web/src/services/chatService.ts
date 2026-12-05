@@ -378,6 +378,11 @@ class ChatService {
         else this.mergeMessages([this.mapRow(row)]);
         this.scheduleUnreadRefresh();
       })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chat_messages' }, (payload) => {
+        const id = (payload.old as { id?: string }).id;
+        if (id) this.removeMessage(id);
+        this.scheduleUnreadRefresh();
+      })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_settings' }, (payload) => {
         const row = payload.new as { is_enabled?: boolean };
         if (typeof row.is_enabled === 'boolean') {
@@ -600,6 +605,62 @@ class ChatService {
       return [];
     }
     return ((data ?? []) as unknown as ChatMessageRow[]).map((r) => this.mapRow(r));
+  }
+
+  // ---------- permanent deletion and export ----------
+  private async removeFiles(paths: unknown): Promise<void> {
+    const files = ((paths ?? []) as string[]).filter((p) => !p.startsWith('data:') && !p.startsWith('storage:'));
+    if (!this.supabase || files.length === 0) return;
+    const { error } = await this.supabase.storage.from(VOICE_BUCKET).remove(files);
+    if (error) console.warn('[authaly:voice_delete]', error.message);
+  }
+
+  /** Administrators may delete anything; the server limits students to their own messages. */
+  public async deleteMessages(ids: string[]): Promise<boolean> {
+    if (!this.supabase) return false;
+    const { data, error } = await this.supabase.rpc('chat_delete_messages', { p_ids: ids });
+    if (error) {
+      this.setError('Could not delete. Check your connection and try again.');
+      return false;
+    }
+    this.state.messages = this.state.messages.filter((m) => !ids.includes(m.id));
+    this.notify();
+    await this.removeFiles(data);
+    return true;
+  }
+
+  public async deleteThreads(threadIds: string[]): Promise<boolean> {
+    if (!this.supabase) return false;
+    const { data, error } = await this.supabase.rpc('chat_delete_threads', { p_threads: threadIds });
+    if (error) {
+      this.setError('Could not delete. Administrator verification is required.');
+      return false;
+    }
+    this.state.messages = this.state.messages.filter((m) => !threadIds.includes(m.threadId));
+    this.notify();
+    await this.removeFiles(data);
+    await this.refreshUnread();
+    return true;
+  }
+
+  /** Every stored message of the chosen conversations, oldest first. Throws instead of returning a partial file. */
+  public async fetchForExport(threadIds: string[]): Promise<ChatMessage[]> {
+    if (!this.supabase) throw new Error('Not connected.');
+    const all: ChatMessage[] = [];
+    for (let from = 0; ; from += 500) {
+      const { data, error } = await this.supabase
+        .from('chat_messages')
+        .select(COLUMNS)
+        .in('thread_id', threadIds)
+        .is('deleted_at', null)
+        .order('created_at')
+        .order('id')
+        .range(from, from + 499);
+      if (error) throw new Error(error.message);
+      const rows = (data ?? []) as unknown as ChatMessageRow[];
+      all.push(...rows.map((r) => this.mapRow(r)));
+      if (rows.length < 500) return all;
+    }
   }
 
   public getConversation(targetId: string): ChatMessage[] {

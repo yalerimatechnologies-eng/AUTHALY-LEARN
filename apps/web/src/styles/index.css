@@ -238,3 +238,29 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .authaly-card-rise, .authaly-float, .authaly-auth .authaly-input:focus:not(:placeholder-shown) { animation: none; }
 }
+
+/* Quran page */
+.authaly-quran-page {
+  background: #fdf8e9;
+  color: #16120a;
+  border: 3px double #b08d3c;
+  border-radius: 14px;
+  padding: 18px 14px;
+  box-shadow: inset 0 0 0 5px #fdf8e9, inset 0 0 0 6px rgba(176, 141, 60, 0.5), 0 16px 30px -18px rgba(60, 40, 0, 0.5);
+  font-family: 'Amiri Quran', 'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', serif;
+  font-size: clamp(1.4rem, 5.6vw, 1.9rem);
+  line-height: 2.5;
+  text-align: justify;
+  text-align-last: center;
+}
+.authaly-quran-title { margin: 8px 0; border-block: 2px solid #b08d3c; background: rgba(176, 141, 60, 0.12); text-align: center; text-align-last: center; }
+.authaly-quran-mark { color: #8a6a1f; font-size: 0.8em; }
+.authaly-quran-page footer { text-align: center; text-align-last: center; font-size: 0.7em; color: #8a6a1f; }
+
+/* Administrator glass cards and phone navigation */
+.authaly-admin main .bg-white.rounded-2xl {
+  border-radius: 22px;
+  border-color: rgba(255, 255, 255, 0.85);
+  background: linear-gradient(150deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.68));
+  box-shadow: inset 0 1px 0 #fff, 0 16px 32px -20px rgba(6, 18, 43, 0.5);
+}

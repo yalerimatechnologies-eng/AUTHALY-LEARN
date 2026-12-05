@@ -20,8 +20,8 @@ class P2PAudioService {
     isBroadcasting: false,
     isMuted: false,
     activePeerCount: 0,
-    audioBitrateKbps: 16, // 16 kbps Opus = 20.6 MB for 3 full hours
-    lowDataMode: true,
+    audioBitrateKbps: 24, // 24 kbps Opus, about 31 MB for 3 hours
+    lowDataMode: false,
     audioLevel: 0,
     roomId: 'authaly-live-hub-main',
     voiceClarityDsp: true,
@@ -60,19 +60,20 @@ class P2PAudioService {
         noiseSuppression: true,
         autoGainControl: true,
         channelCount: 1,
-        sampleRate: 24000,
+        // Stronger noise removal where the browser offers it.
+        ...({ voiceIsolation: true } as MediaTrackConstraints),
       },
       video: false,
     });
 
     this.mediaStream = rawStream;
-    this.audioContext = new AudioContext({ sampleRate: 24000 });
+    this.audioContext = new AudioContext({ sampleRate: 48000 });
     const source = this.audioContext.createMediaStreamSource(rawStream);
 
     // Stage 1: 85 Hz High-Pass Butterworth Filter (removes mic rumble, wind & plosives)
     const highPass = this.audioContext.createBiquadFilter();
     highPass.type = 'highpass';
-    highPass.frequency.value = 85;
+    highPass.frequency.value = 100;
     highPass.Q.value = 0.707;
 
     // Stage 2: 250 Hz De-Mud Filter (eliminates boxy low-mid resonance for clean speech)
@@ -86,14 +87,14 @@ class P2PAudioService {
     const presenceBoost = this.audioContext.createBiquadFilter();
     presenceBoost.type = 'peaking';
     presenceBoost.frequency.value = 3200;
-    presenceBoost.gain.value = 4.5;
+    presenceBoost.gain.value = 3;
     presenceBoost.Q.value = 1.1;
 
     // Stage 4: 6.5 kHz High-Shelf Air Filter (natural studio clarity even at low bitrates)
     const airShelf = this.audioContext.createBiquadFilter();
     airShelf.type = 'highshelf';
     airShelf.frequency.value = 6500;
-    airShelf.gain.value = 2.5;
+    airShelf.gain.value = 0; // boosting highs also boosts hiss
 
     // Stage 5: Broadcast Speech Compressor/Limiter (consistent volume when speaking softly or loudly)
     const compressor = this.audioContext.createDynamicsCompressor();

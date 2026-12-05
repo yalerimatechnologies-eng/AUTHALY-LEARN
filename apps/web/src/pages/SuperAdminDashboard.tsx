@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Menu, Signal } from 'lucide-react';
+import { BookOpen, LayoutDashboard, LogOut, Menu, MessageCircle, Radio, UserCircle, Users } from 'lucide-react';
+import { QuranTeacherView } from '../components/dashboard/QuranTeacherView';
 import { NotificationBell } from '../components/NotificationBell';
 import { NavigationDrawer, type DashboardView } from '../components/dashboard/NavigationDrawer';
 import { AdminOverviewHub } from '../components/dashboard/AdminOverviewHub';
@@ -40,6 +41,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
 }) => {
   const [currentView, setCurrentView] = useState<DashboardView>('overview');
   const [isOpenMobile, setIsOpenMobile] = useState<boolean>(false);
+  const [showProfile, setShowProfile] = useState(false);
   const [isCollapsedDesktop, setIsCollapsedDesktop] = useState<boolean>(false);
 
   const [audioState, setAudioState] = useState<P2PAudioBroadcastState>({
@@ -144,6 +146,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
                 {currentView === 'clients' && 'Client Enrollment Directory'}
                 {currentView === 'peers' && 'Peer Mesh Directory'}
                 {currentView === 'settings' && 'Platform Governance & Policies'}
+                {currentView === 'quran' && 'Quran Hub'}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -155,18 +158,28 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           <div className="flex items-center gap-3">
             <NotificationBell
               onOpen={(tab) => {
-                if (tab === 'chat' || tab === 'clients') setCurrentView(tab);
+                if (tab === 'chat' || tab === 'clients' || tab === 'quran') setCurrentView(tab);
               }}
             />
-            <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-charcoal-600 bg-silver-100 px-2.5 py-1 rounded-lg border border-silver-200">
-              <Signal className="h-3.5 w-3.5 text-electric-blue" />
-              {audioState.audioBitrateKbps} kbps profile
-            </span>
+            <div className="relative">
+              <button type="button" aria-label="My profile" aria-expanded={showProfile} onClick={() => setShowProfile(!showProfile)} className="p-1">
+                <UserCircle className="h-7 w-7 text-[#0055FF]" />
+              </button>
+              {showProfile && (
+                <div className="authaly-glass absolute right-0 top-11 z-40 w-64 space-y-3 bg-white p-4 text-sm">
+                  <p className="break-all font-bold">{adminEmail}</p>
+                  <p className="text-xs text-emerald-700">Super Administrator, two-factor verified</p>
+                  <button type="button" onClick={onSignOut} className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-50 py-2 font-bold text-red-700">
+                    <LogOut className="h-4 w-4" /> Sign out
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
         {/* Dashboard Viewport */}
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6 sm:space-y-8">
+        <main className="flex-1 p-4 pb-24 sm:p-8 sm:pb-24 lg:pb-8 max-w-7xl w-full mx-auto space-y-6 sm:space-y-8">
           {currentView === 'overview' && (
             <AdminOverviewHub
               audioState={audioState}
@@ -186,6 +199,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           )}
 
           {currentView === 'chat' && <ChatView />}
+
+          {currentView === 'quran' && <QuranTeacherView onOpenChat={() => setCurrentView('chat')} />}
 
           {currentView === 'clients' && <ClientDirectoryView />}
 
@@ -221,6 +236,21 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             <GovernanceSettingsView config={governance} onConfigUpdated={setGovernance} />
           )}
         </main>
+
+        <nav className="authaly-glass-bar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 pb-1 lg:hidden">
+          {([
+            ['overview', 'Home', LayoutDashboard],
+            ['live_audio', 'Live', Radio],
+            ['chat', 'Chat', MessageCircle],
+            ['clients', 'Students', Users],
+            ['quran', 'Quran', BookOpen],
+          ] as const).map(([id, label, Icon]) => (
+            <button key={id} type="button" aria-current={currentView === id ? 'page' : undefined} onClick={() => setCurrentView(id)} className={`flex min-h-[58px] flex-col items-center justify-center gap-1 text-[10px] ${currentView === id ? 'font-bold text-[#0055FF]' : 'text-slate-500'}`}>
+              <span className={`rounded-2xl px-3 py-1 ${currentView === id ? 'authaly-nav-active' : ''}`}><Icon className="h-5 w-5" /></span>
+              {label}
+            </button>
+          ))}
+        </nav>
       </div>
     </div>
   );
