@@ -1,13 +1,54 @@
 -- AUTHALY 013: Owner Maintenance Portal (authorisation, overview, design versions).
--- Requires 001, 002, 008. Additive and safe to run more than once. Deletes nothing.
+-- Self-contained: needs only the profiles and user_roles tables. Creates the audit log
+-- if it is missing. Additive and safe to run more than once. Deletes no records.
 BEGIN;
+
+DO $$ BEGIN
+  IF to_regclass('public.profiles') IS NULL OR to_regclass('public.user_roles') IS NULL THEN
+    RAISE EXCEPTION 'public.profiles and public.user_roles are required (migration 001)';
+  END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS public.audit_logs (id uuid PRIMARY KEY DEFAULT gen_random_uuid());
+ALTER TABLE public.audit_logs
+  ADD COLUMN IF NOT EXISTS actor_id uuid,
+  ADD COLUMN IF NOT EXISTS actor_email text,
+  ADD COLUMN IF NOT EXISTS action text,
+  ADD COLUMN IF NOT EXISTS target_resource text,
+  ADD COLUMN IF NOT EXISTS target_id text,
+  ADD COLUMN IF NOT EXISTS payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+
+-- Created only if absent, so an existing version is left as it is.
+DO $do$ BEGIN
+  IF to_regprocedure('public.log_security_event(text,text,text,jsonb)') IS NULL THEN
+    CREATE FUNCTION public.log_security_event(p_action text, p_target_resource text,
+      p_target_id text DEFAULT NULL, p_payload jsonb DEFAULT '{}'::jsonb)
+    RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $f$
+    DECLARE v_id uuid;
+    BEGIN
+      INSERT INTO public.audit_logs (actor_id, actor_email, action, target_resource, target_id, payload)
+      VALUES (auth.uid(), (SELECT email FROM auth.users WHERE id = auth.uid()),
+              p_action, p_target_resource, p_target_id, p_payload)
+      RETURNING id INTO v_id;
+      RETURN v_id;
+    END $f$;
+  END IF;
+END $do$;
+
+CREATE OR REPLACE FUNCTION public.is_owner_account(p_user uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = p_user AND role::text = 'owner');
+$$;
 
 -- Owner = 'owner' role in the database AND a verified second factor on this session.
 CREATE OR REPLACE FUNCTION public.is_owner()
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT COALESCE(auth.jwt()->>'aal','') = 'aal2'
-     AND public.has_role(auth.uid(), 'owner'::public.user_role)
-     AND public.is_active_user();
+     AND public.is_owner_account(auth.uid())
+     AND NOT EXISTS (SELECT 1 FROM public.profiles p
+                     WHERE p.id = auth.uid() AND to_jsonb(p)->>'status' = 'suspended');
 $$;
 
 -- A Super Administrator must not be able to create, change or remove Owner roles.
@@ -24,7 +65,7 @@ CREATE POLICY "owner_role_no_delete" ON public.user_roles AS RESTRICTIVE FOR DEL
 -- Nor suspend or edit the Owner's profile.
 DROP POLICY IF EXISTS "owner_profile_protected" ON public.profiles;
 CREATE POLICY "owner_profile_protected" ON public.profiles AS RESTRICTIVE FOR UPDATE TO authenticated
-  USING (id = auth.uid() OR NOT public.has_role(id, 'owner'::public.user_role));
+  USING (id = auth.uid() OR NOT public.is_owner_account(id));
 
 -- Signed-out visitors must not write audit entries.
 REVOKE EXECUTE ON FUNCTION public.log_security_event(text, text, text, jsonb) FROM PUBLIC, anon;
@@ -100,6 +141,18 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
   SELECT theme FROM public.design_versions ORDER BY version DESC LIMIT 1;
 $$;
 
+-- Counts something only if it exists in this database; otherwise 0.
+CREATE OR REPLACE FUNCTION public.owner_count(p_needs text, p_sql text)
+RETURNS bigint LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE n bigint := 0;
+BEGIN
+  IF to_regclass(p_needs) IS NOT NULL OR (p_needs LIKE '%(%' AND to_regprocedure(p_needs) IS NOT NULL) THEN
+    EXECUTE p_sql INTO n;
+  END IF;
+  RETURN n;
+END $$;
+REVOKE ALL ON FUNCTION public.owner_count(text, text) FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.owner_overview()
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 BEGIN
@@ -108,10 +161,12 @@ BEGIN
     'serverTime', now(),
     'accounts', (SELECT COALESCE(jsonb_object_agg(role, n), '{}') FROM
        (SELECT role::text AS role, count(*) AS n FROM public.user_roles GROUP BY 1) r),
-    'suspended', (SELECT count(*) FROM public.profiles WHERE status::text = 'suspended'),
-    'quizzes', (SELECT count(*) FROM public.config_list('live_learning_quizzes_v2')),
-    'materials', (SELECT count(*) FROM public.config_list('live_learning_materials_v2')),
-    'messages', (SELECT count(*) FROM public.chat_messages),
+    'suspended', (SELECT count(*) FROM public.profiles p WHERE to_jsonb(p)->>'status' = 'suspended'),
+    'quizzes', public.owner_count('public.config_list(text)',
+       $q$SELECT count(*) FROM public.config_list('live_learning_quizzes_v2')$q$),
+    'materials', public.owner_count('public.config_list(text)',
+       $q$SELECT count(*) FROM public.config_list('live_learning_materials_v2')$q$),
+    'messages', public.owner_count('public.chat_messages', 'SELECT count(*) FROM public.chat_messages'),
     'migrations', jsonb_build_array(
       jsonb_build_object('name', '008 client learning', 'applied', to_regclass('public.quiz_attempts') IS NOT NULL),
       jsonb_build_object('name', '009 notifications', 'applied', to_regclass('public.notifications') IS NOT NULL),
@@ -127,9 +182,9 @@ END $$;
 
 REVOKE ALL ON FUNCTION public.is_owner(), public.require_owner(), public.owner_save_draft(jsonb),
   public.owner_publish_design(jsonb), public.owner_design_state(), public.owner_overview(),
-  public.published_theme() FROM PUBLIC, anon, authenticated;
+  public.published_theme(), public.is_owner_account(uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.is_owner(), public.owner_save_draft(jsonb), public.owner_publish_design(jsonb),
-  public.owner_design_state(), public.owner_overview() TO authenticated;
+  public.owner_design_state(), public.owner_overview(), public.is_owner_account(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.published_theme() TO anon, authenticated;
 
 COMMIT;
