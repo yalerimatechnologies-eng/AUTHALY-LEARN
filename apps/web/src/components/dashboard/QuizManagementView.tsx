@@ -37,6 +37,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<number>(0);
+  const [maxLeaves, setMaxLeaves] = useState<number>(0);
   const [opensAt, setOpensAt] = useState<string>('');
   const [closesAt, setClosesAt] = useState<string>('');
   const [publishNow, setPublishNow] = useState<boolean>(true);
@@ -58,6 +59,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
     setDescription(quiz.topic);
     setTimeLimit(quiz.timeLimitMinutes);
     setAttempts(quiz.maxAttempts ?? 0);
+    setMaxLeaves(quiz.maxLeaves ?? 0);
     setQuestions(quiz.questions.map((q) => ({ ...q })));
     setIsCreating(true);
   };
@@ -95,6 +97,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
 
     const updated = await createQuiz({
       maxAttempts: attempts,
+      maxLeaves,
       opensAt: opensAt ? new Date(opensAt).toISOString() : undefined,
       closesAt: closesAt ? new Date(closesAt).toISOString() : undefined,
       isPublished: publishNow,
@@ -109,6 +112,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
     setDescription('');
     setTimeLimit(10);
     setAttempts(0);
+    setMaxLeaves(0);
     setOpensAt('');
     setClosesAt('');
     setQuestions([]);
@@ -175,6 +179,9 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
               <input type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} className="mt-1 w-full rounded-xl bg-silver-50 px-3 py-2 border border-silver-300" />
             </label>
           </div>
+          <label className="block text-xs">End exam on departure number (0 = off, 1 = first time the student leaves the page)
+            <input type="number" min="0" max="20" value={maxLeaves} onChange={(e) => setMaxLeaves(Math.max(0, parseInt(e.target.value) || 0))} className="mt-1 w-full rounded-xl bg-silver-50 px-3 py-2 border border-silver-300" />
+          </label>
           <p className="text-xs text-charcoal-600">Time limit in minutes is the second box below (0 = untimed).</p>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

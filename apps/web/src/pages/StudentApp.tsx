@@ -7,7 +7,7 @@ import { uploadVoice } from '../services/voiceStorage';
 import { VoiceNote } from '../components/VoiceNote';
 import {
   TEACHER_ID, db, errorText, loadContent, loadLearner, loadMessages, materialFile, sendMessage,
-  submitQuiz, startQuiz, touchPresence, updateName, countUnread,
+  submitQuiz, startQuiz, recordQuizLeave, touchPresence, updateName, countUnread,
   type Content, type Learner, type Material, type Message, type Quiz,
 } from '../services/studentService';
 
@@ -75,6 +75,10 @@ const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ cont
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [left, setLeft] = useState<number | null>(null);
 
+  const [warning, setWarning] = useState('');
+  // Answers survive an accidental refresh; each attempt number has its own draft.
+  const draftKey = (id: string) => `authaly.quiz:${id}:${content.attempts.filter((a) => a.quiz_id === id).length}`;
+
   const begin = async (quiz: Quiz) => {
     setBusy(true);
     setError('');
@@ -83,7 +87,10 @@ const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ cont
       const seconds = await startQuiz(quiz.id);
       setEndsAt(seconds === null ? null : Date.now() + seconds * 1000);
       setLeft(seconds);
-      setAnswers({});
+      let draft: Record<string, number> = {};
+      try { draft = JSON.parse(sessionStorage.getItem(draftKey(quiz.id)) ?? '{}'); } catch { /* storage blocked */ }
+      setAnswers(draft);
+      setWarning('');
       setActive(quiz);
     } catch (e) {
       setError(errorText(e));
@@ -99,6 +106,7 @@ const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ cont
     try {
       const r = await submitQuiz(active.id, answers);
       setResult(`${active.title}: you scored ${r.score} of ${r.total}.`);
+      try { sessionStorage.removeItem(draftKey(active.id)); } catch { /* storage blocked */ }
       setActive(null);
       onSubmitted();
     } catch (e) {
@@ -125,6 +133,35 @@ const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ cont
     return () => window.clearInterval(tick);
   }, [active, endsAt]);
 
+  useEffect(() => {
+    if (!active) return;
+    try { sessionStorage.setItem(draftKey(active.id), JSON.stringify(answers)); } catch { /* storage blocked */ }
+  }, [active, answers]);
+
+  // Exam rule: report each time the page is hidden. The server counts and decides.
+  const answersRef = useRef(answers);
+  answersRef.current = answers;
+  useEffect(() => {
+    if (!active?.maxLeaves) return undefined;
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden') return;
+      recordQuizLeave(active.id, answersRef.current)
+        .then((r) => {
+          if (r.ended) {
+            try { sessionStorage.removeItem(draftKey(active.id)); } catch { /* storage blocked */ }
+            setResult(`${active.title}: ended because you left the exam. Score ${r.score} of ${r.total}.`);
+            setActive(null);
+            onSubmitted();
+          } else if (r.remaining) {
+            setWarning(`You left the exam. It ends after ${r.remaining} more departure(s).`);
+          }
+        })
+        .catch((e) => setError(errorText(e)));
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [active]);
+
   if (active) {
     return (
       <>
@@ -132,6 +169,11 @@ const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ cont
         {left !== null && (
           <p role="timer" className="sticky top-0 rounded-xl bg-charcoal-950 p-2 text-center font-bold text-white">
             Time left {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+          </p>
+        )}
+        {!!active.maxLeaves && (
+          <p role="alert" className="text-sm font-semibold">
+            {warning || `Stay on this page. Leaving or refreshing it ${active.maxLeaves} time(s) ends the exam.`}
           </p>
         )}
         {active.questions.map((q, i) => (
@@ -147,10 +189,10 @@ const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ cont
         ))}
         {error && <Problem text={error} />}
         <div className="flex gap-2">
-          <button type="button" className={button} disabled={busy || Object.keys(answers).length < active.questions.length} onClick={() => void submit()}>
+          <button type="button" className={button} disabled={busy || Object.keys(answers).length < active.questions.length} onClick={() => { if (window.confirm('Submit your answers? You cannot change them afterwards.')) void submit(); }}>
             {busy ? 'Submitting…' : 'Submit answers'}
           </button>
-          <button type="button" className="px-3 text-sm font-semibold" onClick={() => setActive(null)}>Cancel</button>
+          {!active.maxLeaves && <button type="button" className="px-3 text-sm font-semibold" onClick={() => setActive(null)}>Cancel</button>}
         </div>
       </>
     );

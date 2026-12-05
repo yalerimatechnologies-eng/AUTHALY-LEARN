@@ -17,6 +17,7 @@ export interface LearningQuiz {
   createdAt: string;
   questions: QuizQuestion[];
   maxAttempts?: number;
+  maxLeaves?: number;
   opensAt?: string;
   closesAt?: string;
 }
@@ -66,6 +67,7 @@ export async function createQuiz(input: {
   timeLimitMinutes: number;
   questions: QuizQuestion[];
   maxAttempts?: number;
+  maxLeaves?: number;
   opensAt?: string;
   closesAt?: string;
   isPublished?: boolean;
@@ -78,6 +80,7 @@ export async function createQuiz(input: {
     timeLimitMinutes: input.timeLimitMinutes,
     isPublished: input.isPublished ?? true,
     maxAttempts: input.maxAttempts,
+    maxLeaves: input.maxLeaves,
     opensAt: input.opensAt,
     closesAt: input.closesAt,
     createdAt: new Date().toISOString(),

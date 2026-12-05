@@ -51,6 +51,7 @@ export interface Quiz {
   topic: string;
   timeLimitMinutes: number;
   maxAttempts?: number;
+  maxLeaves?: number;
   opensAt?: string;
   closesAt?: string;
   questions: { id: string; prompt: string; options: string[] }[];
@@ -108,6 +109,15 @@ export async function submitQuiz(quizId: string, answers: Record<string, number>
   return check(await db().rpc('submit_quiz', { p_quiz_id: quizId, p_answers: answers })) as {
     score: number;
     total: number;
+  };
+}
+
+export async function recordQuizLeave(quizId: string, answers: Record<string, number>) {
+  return check(await db().rpc('record_quiz_leave', { p_quiz_id: quizId, p_answers: answers })) as {
+    ended: boolean;
+    remaining?: number;
+    score?: number;
+    total?: number;
   };
 }
 
