@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getSupabaseClient, type StudentSession } from '../services/authService';
 import {
   ALL_CLIENTS_ID,
@@ -8,7 +8,10 @@ import {
   type ChatMessage,
 } from '../services/chatService';
 import type { RecordedVoiceNote } from '../services/voiceNoteService';
-import { BookOpen, HelpCircle, Home, MessageCircle, Newspaper, Radio, UserCircle, Wifi, WifiOff } from 'lucide-react';
+import {
+  BookOpen, Check, CheckCheck, HelpCircle, Home, Megaphone, MessageCircle, Mic, Newspaper, Pause, Play,
+  Radio, Send, Trash2, UserCircle, Wifi, WifiOff, X,
+} from 'lucide-react';
 import { Profile } from '../components/student/Profile';
 import { ChatAudio } from '../components/ChatAudio';
 import { NotificationBell } from '../components/NotificationBell';
@@ -71,11 +74,26 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
     };
   }, []);
 
+  const [chatReady, setChatReady] = useState(false);
+  const [contentReady, setContentReady] = useState(false);
+  const [waitedTooLong, setWaitedTooLong] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const onContentReady = useCallback(() => setContentReady(true), []);
+
   useEffect(() => {
     const unsub = chatEngine.subscribe(setChat);
-    void chatEngine.connect();
-    return unsub;
+    chatEngine
+      .loadAllHistory()
+      .catch((e) => console.warn('[authaly:preload]', e))
+      .finally(() => setChatReady(true));
+    // A weak network must never trap the learner on the loading screen.
+    const timer = window.setTimeout(() => setWaitedTooLong(true), 20000);
+    return () => {
+      window.clearTimeout(timer);
+      unsub();
+    };
   }, []);
+  const loading = !waitedTooLong && !(chatReady && contentReady);
 
   // Presence heartbeat: low-frequency, only while the page is visible.
   useEffect(() => {
@@ -112,7 +130,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
-  }, [tab, thread.length]);
+  }, [tab, thread.length, loading]);
 
   // Recording timer
   useEffect(() => {
@@ -171,10 +189,24 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
   };
 
   const quoted = (id?: string): ChatMessage | undefined => (id ? chat.messages.find((m) => m.id === id) : undefined);
-  const btn = 'min-h-[44px] min-w-[44px] px-3 rounded-xl text-sm font-semibold';
+  const dayLabel = (iso: string) => {
+    const day = new Date(iso).toDateString();
+    if (day === new Date().toDateString()) return 'Today';
+    if (day === new Date(Date.now() - 86400000).toDateString()) return 'Yesterday';
+    return new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+  };
+  const round = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-full disabled:opacity-40';
+  const status = adminRecording ? 'recording audio…' : adminTyping ? 'typing…' : '';
 
   return (
     <div className="flex h-screen flex-col bg-[#F8FAFC] text-[#0A0D14]" style={{ height: '100dvh' }}>
+      {loading && (
+        <div role="status" className="authaly-chat-bg fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 text-white">
+          <img src="/brand/autar-logo.png" alt="" className="authaly-float h-28 w-auto" />
+          <span className="h-10 w-10 animate-spin rounded-full border-4 border-white/25 border-t-white" />
+          <p className="text-sm font-semibold">{contentReady ? 'Loading your messages…' : 'Loading your classroom…'}</p>
+        </div>
+      )}
       <header className="authaly-glass-bar sticky top-0 z-20 flex h-16 items-center justify-between gap-2 px-4">
         <div className="flex items-center gap-2">
           <img src="/brand/autar-logo.png" alt="" className="h-10 w-auto" />
@@ -193,155 +225,122 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
       </header>
 
       <main className="flex-1 flex flex-col max-w-2xl w-full mx-auto min-h-0">
-        <Learning tab={learningTab} />
+        <Learning tab={learningTab} onReady={onContentReady} />
         {tab === 'profile' && (
           <Profile userId={uid} name={name} email={session.email} onName={setName} onSignOut={() => void onSignOut()} />
         )}
         <LiveRoom visible={tab === 'live'} userId={uid} />
         {tab === 'chat' && (
         <>
-        <div className="px-4 pt-4">
-          <h1 className="text-lg font-bold">Chat with your administrator</h1>
-          <p className="text-xs text-[#64748B]">Private to you and the administrator. Broadcasts appear here too.</p>
+        <div className="flex items-center gap-3 border-b border-[#E2E8F0] bg-white px-4 py-2">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#0055FF] to-[#06122b] font-bold text-white">T</span>
+          <div className="min-w-0">
+            <h1 className="text-sm font-bold">Teacher</h1>
+            {status && <p role="status" className="text-xs text-[#0055FF]">{status}</p>}
+          </div>
         </div>
 
         {chat.lastError && (
-          <div role="alert" className="mx-4 mt-3 flex items-start justify-between gap-3 rounded-xl bg-red-50 text-red-800 text-sm px-3 py-2">
+          <div role="alert" className="flex items-center justify-between gap-3 bg-red-50 px-4 py-2 text-sm text-red-800">
             <span>{chat.lastError}</span>
-            <button type="button" className="font-semibold underline" onClick={() => chatEngine.clearError()}>
-              Dismiss
-            </button>
+            <button type="button" aria-label="Dismiss" onClick={() => chatEngine.clearError()}><X className="h-4 w-4" /></button>
           </div>
         )}
         {!chat.isChatEnabled && (
-          <div role="status" className="mx-4 mt-3 rounded-xl bg-amber-50 text-amber-800 text-sm px-3 py-2">
-            Chat is temporarily closed by the administrator. You can still read earlier messages.
-          </div>
+          <div role="status" className="bg-amber-50 px-4 py-2 text-center text-sm text-amber-800">Chat is closed for now.</div>
         )}
 
-        <div className="authaly-chat-bg min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-3" aria-live="polite">
+        <div className="authaly-chat-bg min-h-0 flex-1 overflow-y-auto px-3 py-3" aria-live="polite">
           {hasMore && (
-            <button type="button" onClick={() => void chatEngine.loadOlder(uid)} className={`${btn} w-full border border-[#E2E8F0] bg-white`}>
-              Load earlier messages
+            <button type="button" onClick={() => void chatEngine.loadOlder(uid)} className="mx-auto mb-3 block rounded-full bg-white/15 px-4 py-2 text-xs font-semibold text-white">
+              Earlier messages
             </button>
           )}
-          {thread.length === 0 && (
-            <p className="text-center text-sm text-white py-10">No messages yet. Say hello to start the conversation.</p>
-          )}
-          {thread.map((m) => {
+          {thread.length === 0 && <p className="py-16 text-center text-sm text-white/80">Say hello 👋</p>}
+          {thread.map((m, index) => {
             const mine = m.senderRole === 'client';
             const q = quoted(m.replyToId);
+            const newDay = index === 0 || new Date(thread[index - 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString();
             return (
-              <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-3 break-words shadow-sm ${
-                    mine ? 'bg-[#0055FF] text-white rounded-br-sm' : 'bg-white text-[#0A0D14] rounded-bl-sm'
-                  }`}
-                >
-                  {m.threadId === ALL_CLIENTS_ID && (
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#00C8FF] mb-1">Announcement</div>
+              <React.Fragment key={m.id}>
+                {newDay && (
+                  <p className="mx-auto my-3 w-fit rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white">{dayLabel(m.createdAt)}</p>
+                )}
+                <div className={`mb-1.5 flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                  <div
+                    onClick={() => setSelected(selected === m.id ? null : m.id)}
+                    className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${
+                      mine ? 'rounded-br-md bg-gradient-to-br from-[#1f6bff] to-[#0048d9] text-white' : 'rounded-bl-md bg-white text-[#0A0D14]'
+                    }`}
+                  >
+                    {m.threadId === ALL_CLIENTS_ID && <Megaphone className="mb-1 h-4 w-4 text-[#0099cc]" aria-label="Sent to everyone" />}
+                    {q && (
+                      <div className="mb-1 truncate rounded-lg border-l-2 border-[#00C8FF] bg-black/10 px-2 py-1 text-xs">
+                        {q.messageType === 'voice' ? 'Voice message' : q.textContent}
+                      </div>
+                    )}
+                    {m.messageType === 'voice' ? (
+                      <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} />
+                    ) : (
+                      <p className="whitespace-pre-wrap text-[15px] leading-snug">{m.textContent}</p>
+                    )}
+                    <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] opacity-70">
+                      <span>{formatTime(m.createdAt)}</span>
+                      {mine && m.status === 'sending' && <span aria-label="Sending">…</span>}
+                      {mine && m.status === 'sent' && (m.readAt ? <CheckCheck className="h-3.5 w-3.5" aria-label="Seen" /> : <Check className="h-3.5 w-3.5" aria-label="Sent" />)}
+                    </div>
+                  </div>
+                  {m.status === 'failed' && (
+                    <button type="button" onClick={() => void chatEngine.retryMessage(m.id)} className="mt-1 text-xs font-bold text-red-300">
+                      Not sent. Tap to retry
+                    </button>
                   )}
-                  {q && (
-                    <div className="mb-2 rounded-lg bg-black/10 px-2 py-1 text-xs opacity-80 truncate">
-                      {q.messageType === 'voice' ? 'Voice message' : q.textContent}
+                  {selected === m.id && m.status === 'sent' && (
+                    <div className="mt-1 flex gap-1 rounded-full bg-white p-1 text-xs font-semibold shadow-lg">
+                      <button type="button" className="rounded-full px-3 py-1" onClick={() => { setReplyTo(m); setSelected(null); }}>Reply</button>
+                      {m.messageType === 'text' && (
+                        <button type="button" className="rounded-full px-3 py-1" onClick={() => void copy(m)}>{copied === m.id ? 'Copied' : 'Copy'}</button>
+                      )}
                     </div>
                   )}
-                  {m.messageType === 'voice' ? (
-                    <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} />
-                  ) : (
-                    <p className="text-sm whitespace-pre-wrap">{m.textContent}</p>
-                  )}
-                  <div className="mt-1 flex items-center gap-3 text-[11px] opacity-70">
-                    <span>{formatTime(m.createdAt)}</span>
-                    {mine && m.status === 'sending' && <span>Sending…</span>}
-                    {mine && m.status === 'sent' && <span>{m.readAt ? 'Seen' : 'Sent'}</span>}
-                    {m.status === 'failed' && (
-                      <button type="button" onClick={() => void chatEngine.retryMessage(m.id)} className="font-bold text-red-400 underline min-h-[24px]">
-                        Failed · Retry
-                      </button>
-                    )}
-                    {m.status === 'sent' && (
-                      <button type="button" onClick={() => setReplyTo(m)} className="underline min-h-[24px]">
-                        Reply
-                      </button>
-                    )}
-                    {m.messageType === 'text' && (
-                      <button type="button" onClick={() => void copy(m)} className="underline min-h-[24px]">
-                        {copied === m.id ? 'Copied' : 'Copy'}
-                      </button>
-                    )}
-                  </div>
-                  {m.status === 'failed' && m.failureReason && (
-                    <div className="mt-1 text-[11px] text-red-300">{m.failureReason}</div>
-                  )}
                 </div>
-              </div>
+              </React.Fragment>
             );
           })}
-          {(adminTyping || adminRecording) && (
-            <div className="text-xs text-white" role="status">
-              {adminRecording ? 'Administrator is recording a voice message…' : 'Administrator is typing…'}
-            </div>
-          )}
           <div ref={endRef} />
         </div>
 
-        <div className="border-t border-[#E2E8F0] bg-white px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <div className="bg-white px-3 py-2">
           {replyTo && (
-            <div className="mb-2 flex items-center justify-between rounded-lg bg-[#F1F5F9] px-3 py-1 text-xs">
-              <span className="truncate">Replying to: {replyTo.messageType === 'voice' ? 'Voice message' : replyTo.textContent}</span>
-              <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="min-h-[32px] min-w-[32px] font-bold">
-                ×
-              </button>
+            <div className="mb-2 flex items-center justify-between rounded-xl border-l-4 border-[#0055FF] bg-[#F1F5F9] px-3 py-1.5 text-xs">
+              <span className="truncate">{replyTo.messageType === 'voice' ? 'Voice message' : replyTo.textContent}</span>
+              <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply"><X className="h-4 w-4" /></button>
             </div>
           )}
 
           {chat.isRecordingVoice ? (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-red-600" role="status">
-                ● {chat.isRecordingPaused ? 'Paused' : 'Recording'} {formatClock(recSeconds)}
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="Cancel recording" className={`${round} text-red-600`} onClick={() => chatEngine.cancelVoiceRecording()}><Trash2 className="h-5 w-5" /></button>
+              <span role="status" className="flex-1 text-center text-sm font-bold text-red-600">
+                {chat.isRecordingPaused ? 'Paused' : '●'} {formatClock(recSeconds)}
               </span>
-              <div className="flex gap-2">
-                <button type="button" className={`${btn} border border-[#E2E8F0]`} onClick={() => chatEngine.cancelVoiceRecording()}>
-                  Cancel
-                </button>
-                {chat.isRecordingPaused ? (
-                  <button type="button" className={`${btn} border border-[#E2E8F0]`} onClick={() => chatEngine.resumeVoiceRecording()}>
-                    Resume
-                  </button>
-                ) : (
-                  <button type="button" className={`${btn} border border-[#E2E8F0]`} onClick={() => chatEngine.pauseVoiceRecording()}>
-                    Pause
-                  </button>
-                )}
-                <button type="button" className={`${btn} bg-[#0055FF] text-white`} onClick={() => void stopForPreview()}>
-                  Stop
-                </button>
-              </div>
+              <button
+                type="button"
+                aria-label={chat.isRecordingPaused ? 'Resume recording' : 'Pause recording'}
+                className={`${round} bg-[#F1F5F9]`}
+                onClick={() => (chat.isRecordingPaused ? chatEngine.resumeVoiceRecording() : chatEngine.pauseVoiceRecording())}
+              >
+                {chat.isRecordingPaused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
+              </button>
+              <button type="button" aria-label="Finish recording" className={`${round} bg-[#0055FF] text-white`} onClick={() => void stopForPreview()}><Check className="h-5 w-5" /></button>
             </div>
           ) : preview ? (
-            <div className="space-y-2">
-              <audio controls src={preview.url} className="w-full h-10">
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="Delete recording" className={`${round} text-red-600`} onClick={() => setPreview(null)}><Trash2 className="h-5 w-5" /></button>
+              <audio controls src={preview.url} className="h-11 min-w-0 flex-1">
                 <track kind="captions" />
               </audio>
-              <div className="flex justify-end gap-2">
-                <button type="button" className={`${btn} border border-[#E2E8F0]`} onClick={() => setPreview(null)}>
-                  Delete
-                </button>
-                <button
-                  type="button"
-                  className={`${btn} border border-[#E2E8F0]`}
-                  onClick={() => {
-                    setPreview(null);
-                    void chatEngine.startVoiceRecording();
-                  }}
-                >
-                  Re-record
-                </button>
-                <button type="button" className={`${btn} bg-[#0055FF] text-white`} onClick={() => void sendPreview()}>
-                  Send voice message
-                </button>
-              </div>
+              <button type="button" aria-label="Send voice message" className={`${round} bg-[#0055FF] text-white`} onClick={() => void sendPreview()}><Send className="h-5 w-5" /></button>
             </div>
           ) : (
             <form onSubmit={send} className="flex items-end gap-2">
@@ -350,27 +349,16 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
                 onChange={(e) => onDraft(e.target.value)}
                 rows={1}
                 maxLength={4000}
-                placeholder="Write a message"
+                placeholder="Message"
                 aria-label="Message"
                 disabled={!chat.isChatEnabled}
-                className="flex-1 min-h-[44px] max-h-32 resize-none rounded-xl border border-[#E2E8F0] px-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-[#0055FF] disabled:bg-[#F1F5F9]"
+                className="max-h-32 min-h-[48px] flex-1 resize-none rounded-3xl bg-[#F1F5F9] px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-[#0055FF]"
               />
-              <button
-                type="button"
-                aria-label="Record voice message"
-                disabled={!chat.isChatEnabled}
-                onClick={() => void chatEngine.startVoiceRecording()}
-                className={`${btn} border border-[#E2E8F0] disabled:opacity-50`}
-              >
-                Voice
-              </button>
-              <button
-                type="submit"
-                disabled={!draft.trim() || !chat.isChatEnabled}
-                className={`${btn} bg-[#0055FF] text-white disabled:opacity-50`}
-              >
-                Send
-              </button>
+              {draft.trim() ? (
+                <button type="submit" aria-label="Send" disabled={!chat.isChatEnabled} className={`${round} bg-[#0055FF] text-white`}><Send className="h-5 w-5" /></button>
+              ) : (
+                <button type="button" aria-label="Record voice message" disabled={!chat.isChatEnabled} onClick={() => void chatEngine.startVoiceRecording()} className={`${round} bg-[#0055FF] text-white`}><Mic className="h-5 w-5" /></button>
+              )}
             </form>
           )}
         </div>

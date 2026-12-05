@@ -558,6 +558,18 @@ class ChatService {
     this.mergeMessages(rows);
   }
 
+  /** Student sign-in: fetch the whole conversation up front (bounded to keep data use sane). */
+  public async loadAllHistory(): Promise<void> {
+    await this.connect();
+    const me = this.identity;
+    if (!me || me.isAdmin) return;
+    for (let page = 0; page < 40 && this.state.hasMoreByThread?.[me.uid]; page += 1) {
+      const before = this.state.messages.length;
+      await this.loadOlder(me.uid);
+      if (this.state.messages.length === before) break;
+    }
+  }
+
   private async gapFill(): Promise<void> {
     const me = this.identity;
     if (!me) return;

@@ -162,7 +162,7 @@ export const ChatView: React.FC = () => {
     const msgs = chatEngine.getConversation(targetId);
     if (msgs.length === 0) return 'No messages yet';
     const last = msgs[msgs.length - 1];
-    if (last.messageType === 'voice') return 'Voice note (16 kbps Opus)';
+    if (last.messageType === 'voice') return 'Voice message';
     return last.textContent ?? '';
   };
 
@@ -447,13 +447,10 @@ export const ChatView: React.FC = () => {
                 <MessageSquare className="w-8 h-8 text-[#94A3B8] mb-2" />
                 <p className="text-sm font-semibold text-white">
                   {selectedRecipientId === ALL_CLIENTS_ID
-                    ? 'Global Client Broadcast Channel Ready'
+                    ? 'Message all students'
                     : selectedClient
-                    ? `Direct Channel with ${selectedClient.fullName}`
-                    : 'Select a Client or All Clients'}
-                </p>
-                <p className="text-xs max-w-sm mt-1">
-                  Messages and 16 kbps Crystal Voice notes sent here remain permanently saved even if you leave the page or close the app.
+                    ? selectedClient.fullName
+                    : 'Choose a student'}
                 </p>
               </div>
             ) : (
@@ -544,7 +541,7 @@ export const ChatView: React.FC = () => {
                   ? 'bg-red-600 text-white animate-pulse'
                   : 'bg-[#F8FAFC] text-[#0A0D14] border border-[#E2E8F0] hover:bg-[#F1F5F9]'
               }`}
-              title="Record Crystal Voice Note"
+              title="Record voice message"
             >
               {chatState.isRecordingVoice ? (
                 <>

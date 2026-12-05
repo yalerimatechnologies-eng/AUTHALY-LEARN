@@ -6,7 +6,7 @@ export const ChatAudio: React.FC<{ url?: string; seconds?: number }> = ({ url, s
   if (!url) return <span className="text-xs opacity-80">Preparing voice message…</span>;
   if (url.startsWith('storage:')) return <VoiceNote reference={url} seconds={seconds ?? null} />;
   return (
-    <audio controls preload="metadata" src={url} className="h-11 w-56 max-w-full">
+    <audio controls preload="none" src={url} className="h-11 w-56 max-w-full">
       <track kind="captions" />
     </audio>
   );

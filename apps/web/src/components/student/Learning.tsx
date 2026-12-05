@@ -176,7 +176,7 @@ const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ cont
 };
 
 // Stays mounted while hidden so an open quiz is never lost by switching tabs.
-export const Learning: React.FC<{ tab: LearningTab | null }> = ({ tab }) => {
+export const Learning: React.FC<{ tab: LearningTab | null; onReady: () => void }> = ({ tab, onReady }) => {
   const [content, setContent] = useState<Content | null>(null);
   const [error, setError] = useState('');
   const [visits, setVisits] = useState<{ days: number; classes: number } | null>(null);
@@ -199,8 +199,10 @@ export const Learning: React.FC<{ tab: LearningTab | null }> = ({ tab }) => {
       setContent(await loadContent());
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      onReady();
     }
-  }, []);
+  }, [onReady]);
 
   useEffect(() => {
     if (tab) void load();
