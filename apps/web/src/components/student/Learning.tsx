@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Award, BarChart3, BookOpen, CalendarDays, HelpCircle, Radio } from 'lucide-react';
+import { recordVisit } from '../../services/securityService';
 import {
-  errorText, loadContent, materialFile, startQuiz, submitQuiz, updateName,
+  errorText, loadContent, materialFile, startQuiz, submitQuiz,
   type Content, type Material, type Quiz,
 } from '../../services/studentService';
 
 export type LearningTab = 'home' | 'lessons' | 'quizzes' | 'news';
 
-const card = 'rounded-2xl border border-[#E2E8F0] bg-white p-4 space-y-2 text-[#0A0D14]';
+const card = 'authaly-glass p-4 space-y-2 text-[#0A0D14]';
 const muted = 'text-sm text-slate-500';
 const button = 'min-h-[44px] rounded-xl bg-[#0055FF] px-4 text-sm font-bold text-white disabled:opacity-50';
 
@@ -174,13 +176,22 @@ const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ cont
 };
 
 // Stays mounted while hidden so an open quiz is never lost by switching tabs.
-export const Learning: React.FC<{ tab: LearningTab | null; userId: string; fullName: string; email: string }> = ({
-  tab, userId, fullName, email,
-}) => {
+export const Learning: React.FC<{ tab: LearningTab | null }> = ({ tab }) => {
   const [content, setContent] = useState<Content | null>(null);
   const [error, setError] = useState('');
-  const [name, setName] = useState(fullName);
-  const [saved, setSaved] = useState('');
+  const [visits, setVisits] = useState<{ days: number; classes: number } | null>(null);
+  const [visitError, setVisitError] = useState('');
+
+  useEffect(() => {
+    if (tab !== 'home') return;
+    recordVisit().then(
+      (v) => { setVisits(v); setVisitError(''); },
+      (e) => setVisitError(errorText(e))
+    );
+  }, [tab]);
+
+  const total = content?.attempts.reduce((n, a) => n + a.total, 0) ?? 0;
+  const average = total ? `${Math.round((content!.attempts.reduce((n, a) => n + a.score, 0) / total) * 100)}%` : null;
 
   const load = useCallback(async () => {
     setError('');
@@ -196,28 +207,42 @@ export const Learning: React.FC<{ tab: LearningTab | null; userId: string; fullN
   }, [tab, load]);
 
   return (
-    <div hidden={!tab} className={`min-h-0 flex-1 space-y-3 overflow-y-auto p-4 ${tab === 'quizzes' ? 'authaly-quiz-bg' : ''}`}>
+    <div hidden={!tab} className={`min-h-0 flex-1 space-y-3 overflow-y-auto p-4 ${tab === 'quizzes' ? 'authaly-quiz-bg' : 'authaly-dash'}`}>
       {error && <Problem text={error} />}
-      {!content && !error && <p className={card}>Loading…</p>}
+      {!content && !error && (
+        <div role="status" aria-label="Loading" className="space-y-3">
+          <div className="authaly-shimmer h-28 rounded-3xl" />
+          <div className="grid grid-cols-2 gap-3">
+            {[0, 1, 2, 3].map((n) => <div key={n} className="authaly-shimmer h-28 rounded-2xl" />)}
+          </div>
+        </div>
+      )}
       {content && (
         <>
           {tab === 'home' && (
             <>
-              <h2 className="text-xl font-bold">Welcome, {name}</h2>
-              <p className={card}>{content.materials.length} lessons · {content.quizzes.length} quizzes · {content.announcements.length} announcements</p>
-              <p className={card}>{content.announcements[0]?.title ?? 'No announcements yet.'}</p>
-              <form
-                className={card}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  updateName(userId, name).then(() => setSaved('Saved.'), (err) => setSaved(errorText(err)));
-                }}
-              >
-                <p className={muted}>{email}</p>
-                <input className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] px-3" aria-label="Full name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
-                <button className={button}>Save name</button>
-                {saved && <p role="status" className={muted}>{saved}</p>}
-              </form>
+              <div className="authaly-hero">
+                <p className="text-xs font-semibold uppercase tracking-widest text-white/70">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+                <h2 className="text-2xl font-extrabold">Your learning today</h2>
+                <p className="text-sm text-white/80">{content.announcements[0]?.title ?? 'No announcements yet.'}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {([
+                  ['Classes attended', visits?.classes, Radio],
+                  ['Days active', visits?.days, CalendarDays],
+                  ['Quizzes done', new Set(content.attempts.map((a) => a.quiz_id)).size, Award],
+                  ['Average score', average, BarChart3],
+                  ['Lessons', content.materials.length, BookOpen],
+                  ['Quizzes open', content.quizzes.length, HelpCircle],
+                ] as const).map(([label, value, Icon]) => (
+                  <div key={label} className="authaly-glass authaly-stat p-4">
+                    <Icon className="h-6 w-6 text-[#0055FF]" />
+                    <p className="mt-2 text-2xl font-extrabold">{value ?? '–'}</p>
+                    <p className="text-xs text-slate-600">{label}</p>
+                  </div>
+                ))}
+              </div>
+              {visitError && <p role="alert" className="text-xs text-red-700">Attendance is unavailable: {visitError}</p>}
               <p className="text-center text-xs text-slate-500">Powered by Yalerima Technologies Limited</p>
             </>
           )}

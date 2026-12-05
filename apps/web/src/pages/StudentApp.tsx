@@ -8,19 +8,22 @@ import {
   type ChatMessage,
 } from '../services/chatService';
 import type { RecordedVoiceNote } from '../services/voiceNoteService';
+import { BookOpen, HelpCircle, Home, MessageCircle, Newspaper, Radio, UserCircle, Wifi, WifiOff } from 'lucide-react';
+import { Profile } from '../components/student/Profile';
+import { ChatAudio } from '../components/ChatAudio';
 import { NotificationBell } from '../components/NotificationBell';
 import { Learning, type LearningTab } from '../components/student/Learning';
 import { LiveRoom } from '../components/student/LiveRoom';
 
 const TABS = [
-  ['home', 'Home'],
-  ['lessons', 'Lessons'],
-  ['quizzes', 'Quizzes'],
-  ['news', 'News'],
-  ['live', 'Live'],
-  ['chat', 'Chat'],
+  ['home', 'Home', Home],
+  ['lessons', 'Lessons', BookOpen],
+  ['quizzes', 'Quizzes', HelpCircle],
+  ['news', 'News', Newspaper],
+  ['live', 'Live', Radio],
+  ['chat', 'Chat', MessageCircle],
 ] as const;
-type Tab = (typeof TABS)[number][0];
+type Tab = (typeof TABS)[number][0] | 'profile';
 
 interface Props {
   session: StudentSession;
@@ -55,7 +58,18 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
   const endRef = useRef<HTMLDivElement | null>(null);
   const uid = session.userId;
   const [tab, setTab] = useState<Tab>('home');
-  const learningTab: LearningTab | null = tab === 'chat' || tab === 'live' ? null : tab;
+  const learningTab: LearningTab | null = tab === 'chat' || tab === 'live' || tab === 'profile' ? null : tab;
+  const [name, setName] = useState(session.fullName);
+  const [network, setNetwork] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setNetwork(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
 
   useEffect(() => {
     const unsub = chatEngine.subscribe(setChat);
@@ -161,29 +175,28 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
 
   return (
     <div className="flex h-screen flex-col bg-[#F8FAFC] text-[#0A0D14]" style={{ height: '100dvh' }}>
-      <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-[#E2E8F0] px-4 h-16 flex items-center justify-between">
-        <div className="min-w-0">
-          <div className="font-extrabold tracking-tight">Authaly</div>
-          <div className="text-xs text-[#64748B] truncate">{session.fullName}</div>
+      <header className="authaly-glass-bar sticky top-0 z-20 flex h-16 items-center justify-between gap-2 px-4">
+        <div className="flex items-center gap-2">
+          <img src="/brand/autar-logo.png" alt="" className="h-10 w-auto" />
+          <span className="font-extrabold tracking-[0.15em]">AUTHALY</span>
         </div>
-        <div className="flex items-center gap-3">
-          <span
-            className={`text-xs font-semibold px-2 py-1 rounded-full ${online ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}
-            role="status"
-          >
-            {online ? 'Connected' : chat.connection === 'offline' ? 'Offline' : 'Connecting…'}
+        <div className="flex items-center gap-2">
+          <span role="status" className={`flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold ${!network ? 'bg-red-50 text-red-700' : online ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+            {network ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+            {!network ? 'Offline' : online ? 'Connected' : 'Connecting'}
           </span>
-          <NotificationBell
-            onOpen={(target) => setTab(TABS.find(([id]) => id === target)?.[0] ?? 'home')}
-          />
-          <button type="button" onClick={() => void onSignOut()} className={`${btn} border border-[#E2E8F0]`}>
-            Sign out
+          <NotificationBell onOpen={(target) => setTab(TABS.find(([id]) => id === target)?.[0] ?? 'home')} />
+          <button type="button" aria-label="Profile and settings" onClick={() => setTab('profile')} className="p-1">
+            <UserCircle className={`h-7 w-7 ${tab === 'profile' ? 'text-[#0055FF]' : 'text-slate-600'}`} />
           </button>
         </div>
       </header>
 
       <main className="flex-1 flex flex-col max-w-2xl w-full mx-auto min-h-0">
-        <Learning tab={learningTab} userId={uid} fullName={session.fullName} email={session.email} />
+        <Learning tab={learningTab} />
+        {tab === 'profile' && (
+          <Profile userId={uid} name={name} email={session.email} onName={setName} onSignOut={() => void onSignOut()} />
+        )}
         <LiveRoom visible={tab === 'live'} userId={uid} />
         {tab === 'chat' && (
         <>
@@ -234,13 +247,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
                     </div>
                   )}
                   {m.messageType === 'voice' ? (
-                    m.audioUrl ? (
-                      <audio controls preload="none" src={m.audioUrl} className="max-w-full h-10">
-                        <track kind="captions" />
-                      </audio>
-                    ) : (
-                      <span className="text-xs opacity-70">Loading voice message…</span>
-                    )
+                    <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} />
                   ) : (
                     <p className="text-sm whitespace-pre-wrap">{m.textContent}</p>
                   )}
@@ -371,19 +378,22 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
         )}
       </main>
 
-      <nav className="grid shrink-0 grid-cols-6 border-t border-[#E2E8F0] bg-white">
-        {TABS.map(([id, label]) => (
+      <nav className="authaly-glass-bar grid shrink-0 grid-cols-6 pb-1">
+        {TABS.map(([id, label, Icon]) => (
           <button
             key={id}
             type="button"
             aria-current={tab === id ? 'page' : undefined}
             onClick={() => setTab(id)}
-            className={`min-h-[52px] text-xs ${tab === id ? 'font-bold text-[#0055FF]' : 'text-slate-500'}`}
+            className={`flex min-h-[60px] flex-col items-center justify-center gap-1 text-[10px] ${tab === id ? 'font-bold text-[#0055FF]' : 'text-slate-500'}`}
           >
+            <span className={`relative rounded-2xl px-3 py-1 ${tab === id ? 'authaly-nav-active' : ''}`}>
+              <Icon className="h-5 w-5" />
+              {id === 'chat' && unread > 0 && (
+                <span className="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>
+              )}
+            </span>
             {label}
-            {id === 'chat' && unread > 0 && (
-              <span className="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>
-            )}
           </button>
         ))}
       </nav>

@@ -3,12 +3,15 @@ import { AuthalyError, toSafeMessage, ROUTES } from '@authaly/shared';
 import {
   registerStudent,
   requestPasswordReset,
+  restoreStudentSession,
   signInStudent,
+  signOutCurrentUser,
   updatePassword,
   type StudentSession,
 } from '../services/authService';
+import { enabledFactorId, verifyCode } from '../services/securityService';
 
-type Mode = 'login' | 'register' | 'reset' | 'newPassword';
+type Mode = 'login' | 'register' | 'reset' | 'newPassword' | 'mfa';
 
 interface Props {
   initialMode?: Mode;
@@ -29,6 +32,7 @@ const TITLES: Record<Mode, string> = {
   register: 'Create account',
   reset: 'Send reset link',
   newPassword: 'Save new password',
+  mfa: 'Verify code',
 };
 
 const STAGES = ['Validating your details', 'Creating your account', 'Signing you in'];
@@ -64,6 +68,7 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [code, setCode] = useState('');
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState(0);
@@ -77,11 +82,13 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
     setMode(next);
     setPassword('');
     setConfirm('');
+    setCode('');
     setError(null);
     setInfo(null);
   };
 
   const validate = (): string | null => {
+    if (mode === 'mfa') return /^\d{6}$/.test(code.trim()) ? null : 'Enter the 6-digit code.';
     if (mode === 'register' && fullName.trim().length < 2) return 'Enter your full name.';
     if (mode !== 'newPassword' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return 'Enter a valid email address.';
     if (mode === 'login' && !password) return 'Enter your password.';
@@ -99,7 +106,14 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
     if (invalid) return;
     setBusy(true);
     try {
-      if (mode === 'login') {
+      if (mode === 'mfa') {
+        const factorId = await enabledFactorId();
+        if (!factorId) throw new Error('Two-factor is not set up. Go back and sign in again.');
+        await verifyCode(factorId, code);
+        const restored = await restoreStudentSession();
+        if (restored.kind !== 'ok') throw new Error('Could not open your account. Sign in again.');
+        onSuccess(restored.session);
+      } else if (mode === 'login') {
         onSuccess(await signInStudent(email, password));
       } else if (mode === 'register') {
         setStage(1);
@@ -119,7 +133,9 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
         window.location.replace('/');
       }
     } catch (err) {
-      setError(err instanceof AuthalyError ? err.safeMessage : toSafeMessage(err));
+      if (err instanceof AuthalyError && err.code === 'MFA_REQUIRED') switchTo('mfa');
+      else if (mode === 'mfa' && err instanceof Error) setError(err.message);
+      else setError(err instanceof AuthalyError ? err.safeMessage : toSafeMessage(err));
     } finally {
       setBusy(false);
       setStage(0);
@@ -127,12 +143,12 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
   };
 
   return (
-    <main className="authaly-client-stage flex min-h-screen flex-col items-center justify-center px-4 py-8">
-      <div className="authaly-client-card w-full max-w-md space-y-5 rounded-[32px] p-7 sm:p-10">
-        <img src="/brand/autar-logo.png" alt="Authaly" className="mx-auto h-24 w-auto object-contain" />
+    <main className="authaly-client-stage authaly-auth flex min-h-screen flex-col items-center justify-center px-4 py-8">
+      <div className="authaly-client-card authaly-card-rise w-full max-w-md space-y-5 rounded-[32px] p-7 sm:p-10">
+        <img src="/brand/autar-logo.png" alt="Authaly" className="authaly-float mx-auto h-24 w-auto object-contain" />
         <p className="text-center text-3xl font-extrabold tracking-[0.2em] text-charcoal-950">AUTHALY</p>
         <h1 className="text-center text-xl font-bold">
-          {mode === 'login' ? 'Student login' : mode === 'register' ? 'Create your account' : mode === 'reset' ? 'Reset password' : 'Set a new password'}
+          {mode === 'login' ? 'Login' : mode === 'register' ? 'Create your account' : mode === 'reset' ? 'Reset password' : mode === 'mfa' ? 'Two-factor code' : 'Set a new password'}
         </h1>
 
         {busy && mode === 'register' && <ProgressRing stage={stage} />}
@@ -141,10 +157,13 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
           {mode === 'register' && (
             <input className={field} aria-label="Full name" placeholder="Full name" autoComplete="name" maxLength={80} value={fullName} onChange={(e) => setFullName(e.target.value)} />
           )}
-          {mode !== 'newPassword' && (
+          {mode === 'mfa' && (
+            <input className={`${field} text-center tracking-[0.5em]`} aria-label="Authenticator code" placeholder="000000" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+          )}
+          {mode !== 'newPassword' && mode !== 'mfa' && (
             <input className={field} aria-label="Email" placeholder="Email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
-          {mode !== 'reset' && (
+          {mode !== 'reset' && mode !== 'mfa' && (
             <div className="relative">
               <input className={`${field} pr-16`} aria-label="Password" placeholder="Password" type={show ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={password} onChange={(e) => setPassword(e.target.value)} />
               <button type="button" className="absolute inset-y-0 right-3 text-xs font-bold text-electric-blue" aria-pressed={show} onClick={() => setShow(!show)}>
@@ -175,8 +194,8 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
 
         {!busy && (
           <div className="flex flex-wrap justify-between gap-2">
-            {mode === 'newPassword' ? (
-              <button type="button" className={link} onClick={() => window.location.replace('/')}>Back to sign in</button>
+            {mode === 'newPassword' || mode === 'mfa' ? (
+              <button type="button" className={link} onClick={() => void (mode === 'mfa' ? signOutCurrentUser() : Promise.resolve()).then(() => window.location.replace('/'))}>Back to sign in</button>
             ) : (
               <button type="button" className={link} onClick={() => switchTo(mode === 'login' ? 'register' : 'login')}>
                 {mode === 'login' ? 'Create account' : 'Back to sign in'}

@@ -222,7 +222,7 @@ class ChatService {
   // ---------- mapping / merging ----------
   private mapRow(row: ChatMessageRow): ChatMessage {
     const path = row.media_storage_path ?? undefined;
-    const legacy = path !== undefined && path.startsWith('data:');
+    const legacy = path !== undefined && (path.startsWith('data:') || path.startsWith('storage:'));
     return {
       id: row.id,
       senderId: row.sender_id,
@@ -779,7 +779,7 @@ class ChatService {
       : 'audio/webm';
     const { error } = await c.storage
       .from(VOICE_BUCKET)
-      .upload(pending.path, pending.note.blob, { contentType, upsert: false });
+      .upload(pending.path, new Blob([pending.note.blob], { type: contentType }), { contentType, upsert: false });
     if (error && !/already exists|duplicate/i.test(error.message)) {
       this.patchMessage(msg.id, {
         status: 'failed',

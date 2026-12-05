@@ -290,7 +290,14 @@ export async function restoreStudentSession(): Promise<StudentRestoreResult> {
   if (!sessionData.session) return { kind: 'none' };
   const { data: userData, error } = await client.auth.getUser();
   if (error || !userData.user) return { kind: 'none' };
+  // A half-finished two-factor sign-in must not open the dashboard after a refresh.
+  if (await needsSecondFactor(client)) return { kind: 'none' };
   return loadStudentAccess(client, userData.user.id, userData.user.email ?? '');
+}
+
+async function needsSecondFactor(client: SupabaseClient): Promise<boolean> {
+  const { data } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+  return Boolean(data && data.nextLevel === 'aal2' && data.currentLevel !== 'aal2');
 }
 
 // Turns Supabase auth failures into actionable text without exposing internals.
@@ -384,11 +391,9 @@ export async function signInStudent(email: string, password: string): Promise<St
     throw new AuthalyError('FORBIDDEN', msg);
   }
 
-  // Students who enrolled an authenticator must complete it (enrolment UI arrives in Stage 3).
-  const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
-    await client.auth.signOut();
-    throw new AuthalyError('MFA_REQUIRED', 'Two-factor verification is required for this account.');
+  // The sign-in screen asks for the authenticator code next.
+  if (await needsSecondFactor(client)) {
+    throw new AuthalyError('MFA_REQUIRED', 'Enter the code from your authenticator app.');
   }
   return access.session;
 }

@@ -104,7 +104,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-silver-50 text-charcoal-950 flex font-sans selection:bg-electric-blue selection:text-white">
+    <div className="authaly-admin min-h-screen text-charcoal-950 flex font-sans selection:bg-electric-blue selection:text-white">
       {/* Ambient Visual Glows */}
       <div className="authaly-glow-orb authaly-glow-blue" aria-hidden="true" />
       <div className="authaly-glow-orb authaly-glow-silver" aria-hidden="true" />
@@ -147,7 +147,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Mesh Online
+                {navigator.onLine ? 'Online' : 'Offline'}
               </span>
             </div>
           </div>

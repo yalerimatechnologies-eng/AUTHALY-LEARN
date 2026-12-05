@@ -4,11 +4,8 @@ import {
   Send,
   Mic,
   Square,
-  Play,
-  Pause,
   Power,
   Search,
-  Volume2,
   ArrowLeft,
   Info,
   Users,
@@ -20,7 +17,6 @@ import {
   ALL_CLIENTS_LABEL,
   CHAT_ADMIN_ID,
   type ChatEngineState,
-  type ChatMessage,
   chatEngine,
 } from '../../services/chatService';
 import {
@@ -29,74 +25,8 @@ import {
   subscribeToClientDirectory,
 } from '../../services/clientDirectoryService';
 import NetworkBadge from './NetworkBadge';
-import { resolveVoice } from '../../services/voiceStorage';
 import ClientProfilePanel from './ClientProfilePanel';
-
-const VoiceMessageBubble: React.FC<{ message: ChatMessage; isAdmin: boolean }> = ({
-  message,
-  isAdmin,
-}) => {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  const togglePlay = async () => {
-    if (!message.audioUrl) return;
-    if (!audioRef.current) {
-      let source: string;
-      try {
-        source = await resolveVoice(message.audioUrl);
-      } catch (e) {
-        window.alert(e instanceof Error ? e.message : String(e));
-        return;
-      }
-      audioRef.current = new Audio(source);
-      audioRef.current.onended = () => setIsPlaying(false);
-    }
-    if (isPlaying) {
-      audioRef.current.pause();
-      setIsPlaying(false);
-    } else {
-      void audioRef.current.play();
-      setIsPlaying(true);
-    }
-  };
-
-  return (
-    <div className="flex items-center gap-3 min-w-[180px] max-w-full">
-      <button
-        type="button"
-        onClick={() => void togglePlay()}
-        disabled={!message.audioUrl}
-        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition ${
-          isAdmin
-            ? 'bg-white/15 hover:bg-white/25 text-white'
-            : 'bg-[#06080C] text-white hover:bg-[#1E293B]'
-        }`}
-      >
-        {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-      </button>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1">
-          {[35, 65, 45, 85, 50, 75, 40, 60, 30, 55].map((h, idx) => (
-            <span
-              key={idx}
-              className={`w-1 rounded-full ${isAdmin ? 'bg-[#00C8FF]' : 'bg-[#0055FF]'}`}
-              style={{ height: `${Math.max(6, Math.round(h / 4))}px` }}
-            />
-          ))}
-        </div>
-        <div
-          className={`text-[10px] mt-1 flex items-center gap-1 truncate ${
-            isAdmin ? 'text-slate-300' : 'text-[#64748B]'
-          }`}
-        >
-          <Volume2 className="w-3 h-3 shrink-0" />
-          <span>Crystal Voice ({message.durationSeconds ?? 1}s · 16 kbps)</span>
-        </div>
-      </div>
-    </div>
-  );
-};
+import { ChatAudio } from '../ChatAudio';
 
 export const ChatView: React.FC = () => {
   const [clients, setClients] = useState<ClientProfile[]>([]);
@@ -545,7 +475,7 @@ export const ChatView: React.FC = () => {
                         {msg.senderName}
                       </div>
                       {msg.messageType === 'voice' ? (
-                        <VoiceMessageBubble message={msg} isAdmin={isAdmin} />
+                        <ChatAudio url={msg.audioUrl} seconds={msg.durationSeconds} />
                       ) : (
                         <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
                           {msg.textContent}
