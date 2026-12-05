@@ -3,6 +3,8 @@ import { Bell, BookOpen, HelpCircle, Home, MessageCircle, User } from 'lucide-re
 import { StudentAuth, button, field } from './StudentAuth';
 import { NotificationBell } from '../components/NotificationBell';
 import { voiceNoteRecorder } from '../services/voiceNoteService';
+import { uploadVoice } from '../services/voiceStorage';
+import { VoiceNote } from '../components/VoiceNote';
 import {
   TEACHER_ID, db, errorText, loadContent, loadLearner, loadMessages, materialFile, sendMessage,
   submitQuiz, startQuiz, touchPresence, updateName, countUnread,
@@ -190,7 +192,7 @@ const Chat: React.FC<{ me: Learner }> = ({ me }) => {
   const [recording, setRecording] = useState(false);
   const [paused, setPaused] = useState(false);
   const [seconds, setSeconds] = useState(0);
-  const [draft, setDraft] = useState<{ url: string; seconds: number } | null>(null);
+  const [draft, setDraft] = useState<{ url: string; blob: Blob; seconds: number; reference?: string } | null>(null);
 
   useEffect(() => {
     if (!recording || paused) return undefined;
@@ -251,7 +253,7 @@ const Chat: React.FC<{ me: Learner }> = ({ me }) => {
     run(async () => {
       setRecording(false);
       const note = await voiceNoteRecorder.stopRecording();
-      setDraft({ url: note.dataUrl, seconds: Math.max(1, seconds) });
+      setDraft({ url: URL.createObjectURL(note.blob), blob: note.blob, seconds: Math.max(1, seconds) });
     });
 
   const togglePause = () => {
@@ -263,8 +265,10 @@ const Chat: React.FC<{ me: Learner }> = ({ me }) => {
   const sendVoice = () =>
     run(async () => {
       if (!draft) return;
-      if (draft.url.length > 690000) throw new Error('Voice note is too long to send. Keep it under about 3 minutes.');
-      await sendMessage(me, { audio: draft.url, seconds: draft.seconds });
+      // The draft is kept if anything fails, so Send can be pressed again.
+      const reference = draft.reference ?? (await uploadVoice(me.id, draft.blob));
+      setDraft({ ...draft, reference });
+      await sendMessage(me, { audio: reference, seconds: draft.seconds });
       setDraft(null);
     });
 
@@ -284,8 +288,8 @@ const Chat: React.FC<{ me: Learner }> = ({ me }) => {
             {m.sender_id === me.id ? 'You' : m.sender_name}
             {m.sender_id === TEACHER_ID && m.recipient_id === 'ALL_CLIENTS' ? ' · to everyone' : ''}
           </p>
-          {m.message_type === 'voice' && m.media_storage_path?.startsWith('data:audio/')
-            ? <audio controls preload="none" src={m.media_storage_path} className="w-full" />
+          {m.message_type === 'voice' && m.media_storage_path
+            ? <VoiceNote reference={m.media_storage_path} seconds={m.duration_seconds} />
             : <p className="whitespace-pre-wrap break-words text-sm">{m.text_content}</p>}
         </div>
       ))}
@@ -314,6 +318,7 @@ const Chat: React.FC<{ me: Learner }> = ({ me }) => {
       {draft && (
         <div className={card}>
           <audio controls src={draft.url} className="w-full" />
+          <p className={muted}>{Math.ceil(draft.blob.size / 1024)} KB{busy ? ' · uploading…' : ''}</p>
           <div className="flex gap-2">
             <button type="button" className={button} disabled={busy} onClick={() => void sendVoice()}>Send voice note</button>
             <button type="button" className="px-3 text-sm font-bold text-red-600" onClick={() => setDraft(null)}>Discard</button>

@@ -1,6 +1,7 @@
 import { getSupabaseClient } from './authService';
 import { voiceNoteRecorder } from './voiceNoteService';
 import { recordAuditEvent } from './auditService';
+import { uploadVoice } from './voiceStorage';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 export type ChatMessageType = 'text' | 'voice';
@@ -367,6 +368,17 @@ class ChatService {
     if (!this.state.isRecordingVoice) return;
     const note = await voiceNoteRecorder.stopRecording();
     this.state.isRecordingVoice = false;
+    this.notify();
+
+    let reference = '';
+    while (!reference) {
+      try {
+        reference = await uploadVoice(`admin/${recipientId}`, note.blob);
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : String(e);
+        if (!window.confirm(`${reason}\n\nPress OK to retry, or Cancel to discard the recording.`)) return;
+      }
+    }
 
     const msg: ChatMessage = {
       id: newMessageId(),
@@ -375,7 +387,7 @@ class ChatService {
       senderRole: 'super_admin',
       recipientId,
       messageType: 'voice',
-      audioUrl: note.dataUrl,
+      audioUrl: reference,
       durationSeconds: note.durationSeconds,
       createdAt: new Date().toISOString(),
     };

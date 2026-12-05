@@ -29,6 +29,7 @@ import {
   subscribeToClientDirectory,
 } from '../../services/clientDirectoryService';
 import NetworkBadge from './NetworkBadge';
+import { resolveVoice } from '../../services/voiceStorage';
 import ClientProfilePanel from './ClientProfilePanel';
 
 const VoiceMessageBubble: React.FC<{ message: ChatMessage; isAdmin: boolean }> = ({
@@ -38,10 +39,17 @@ const VoiceMessageBubble: React.FC<{ message: ChatMessage; isAdmin: boolean }> =
   const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const togglePlay = () => {
+  const togglePlay = async () => {
     if (!message.audioUrl) return;
     if (!audioRef.current) {
-      audioRef.current = new Audio(message.audioUrl);
+      let source: string;
+      try {
+        source = await resolveVoice(message.audioUrl);
+      } catch (e) {
+        window.alert(e instanceof Error ? e.message : String(e));
+        return;
+      }
+      audioRef.current = new Audio(source);
       audioRef.current.onended = () => setIsPlaying(false);
     }
     if (isPlaying) {
@@ -57,7 +65,7 @@ const VoiceMessageBubble: React.FC<{ message: ChatMessage; isAdmin: boolean }> =
     <div className="flex items-center gap-3 min-w-[180px] max-w-full">
       <button
         type="button"
-        onClick={togglePlay}
+        onClick={() => void togglePlay()}
         disabled={!message.audioUrl}
         className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition ${
           isAdmin

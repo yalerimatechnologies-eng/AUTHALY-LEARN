@@ -119,6 +119,7 @@ export interface Message {
   message_type: string;
   text_content: string | null;
   media_storage_path: string | null;
+  duration_seconds: number | null;
   created_at: string;
 }
 
