@@ -34,7 +34,7 @@ export const OwnerLogin: React.FC<{ notice: string; onSuccess: () => void }> = (
     <main className="ow-stage">
       <div className="ow-scene">
         <form className="ow-card" onSubmit={submit} noValidate>
-          <img className="ow-logo" src="/brand/autar-logo-192.webp" width="88" height="88" alt="Authaly" fetchPriority="high" />
+          <img className="ow-logo" src="/brand/autar-logo-192.webp" width="88" height="88" alt="Authaly" />
           <h1>{factor ? (factor.setup ? 'Set up two-step verification' : 'Enter your code') : 'Owner Maintenance'}</h1>
           {notice && !factor && <p className="ow-note" role="status">{notice}</p>}
 

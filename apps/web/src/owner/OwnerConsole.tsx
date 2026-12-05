@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { LayoutDashboard, LogOut, Palette, RefreshCw } from 'lucide-react';
+import {
+  CheckCircle2, AlertCircle, FileText, GraduationCap, HelpCircle, LayoutDashboard, LogOut,
+  MessageSquare, Palette, RefreshCw, ShieldCheck, UserX, Users,
+} from 'lucide-react';
 import { DEFAULT_THEME, themeErrors, themeVars, type Theme } from '../services/theme';
 import { loadDesign, loadOverview, publishDesign, saveDraft, type DesignState, type Overview } from './ownerService';
 
@@ -11,6 +14,14 @@ const SECTIONS = [
 ] as const;
 type Section = (typeof SECTIONS)[number]['id'];
 
+export const OverviewSkeleton: React.FC = () => (
+  <div role="status" aria-label="Loading">
+    <i className="ow-skel ow-skel-title" />
+    <div className="ow-tiles">{Array.from({ length: 7 }, (_, i) => <i key={i} className="ow-skel ow-skel-tile" />)}</div>
+    <div className="ow-cols"><i className="ow-skel ow-skel-block" /><i className="ow-skel ow-skel-block" /></div>
+  </div>
+);
+
 const OverviewView: React.FC = () => {
   const [data, setData] = useState<Overview | null>(null);
   const [ms, setMs] = useState(0);
@@ -18,39 +29,74 @@ const OverviewView: React.FC = () => {
 
   const load = useCallback(() => {
     setError('');
+    setData(null);
     const started = performance.now();
     loadOverview().then((o) => { setData(o); setMs(Math.round(performance.now() - started)); }).catch((e) => setError(message(e)));
   }, []);
   useEffect(load, [load]);
 
   if (error) return <div role="alert"><p className="ow-error">{error}</p><button type="button" className="ow-btn" onClick={load}>Try again</button></div>;
-  if (!data) return <p role="status">Loading overview…</p>;
-  const counts: [string, number][] = [
-    ['Students', data.accounts.student ?? 0], ['Instructors', data.accounts.instructor ?? 0],
-    ['Administrators', data.accounts.super_admin ?? 0], ['Suspended', data.suspended],
-    ['Quizzes', data.quizzes], ['Materials', data.materials], ['Messages', data.messages],
+  if (!data) return <OverviewSkeleton />;
+  const tiles = [
+    { label: 'Students', n: data.accounts.student ?? 0, icon: GraduationCap },
+    { label: 'Instructors', n: data.accounts.instructor ?? 0, icon: Users },
+    { label: 'Administrators', n: data.accounts.super_admin ?? 0, icon: ShieldCheck },
+    { label: 'Suspended', n: data.suspended, icon: UserX },
+    { label: 'Quizzes', n: data.quizzes, icon: HelpCircle },
+    { label: 'Materials', n: data.materials, icon: FileText },
+    { label: 'Messages', n: data.messages, icon: MessageSquare },
   ];
+  const missing = data.migrations.filter((m) => !m.applied).length;
   return (
     <>
       <div className="ow-head">
-        <h1>Platform overview</h1>
+        <div>
+          <h1>Platform overview</h1>
+          <p className="ow-muted">Database answered in {ms} ms at {new Date(data.serverTime).toLocaleTimeString()}.</p>
+        </div>
         <button type="button" className="ow-ghost" onClick={load}><RefreshCw size={16} /> Refresh</button>
       </div>
-      <p className="ow-muted">Database answered in {ms} ms at {new Date(data.serverTime).toLocaleTimeString()}.</p>
-      <dl className="ow-panel ow-counts">
-        {counts.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{n}</dd></div>)}
+      <dl className="ow-tiles">
+        {tiles.map(({ label, n, icon: Icon }) => (
+          <div key={label} className="ow-tile">
+            <dt><span className="ow-badge"><Icon size={18} /></span>{label}</dt>
+            <dd>{n.toLocaleString()}</dd>
+          </div>
+        ))}
       </dl>
-      <h2>Database migrations</h2>
-      <ul className="ow-panel ow-rows">
-        {data.migrations.map((m) => <li key={m.name}><span>{m.name}</span><strong className={m.applied ? '' : 'ow-bad'}>{m.applied ? 'Applied' : 'Missing'}</strong></li>)}
-      </ul>
-      <h2>Recent audit entries</h2>
-      <ul className="ow-panel ow-rows">
-        {data.audit.map((a, i) => <li key={i}><span>{a.action}</span><span className="ow-muted">{a.actor_email ?? 'unknown'}, {new Date(a.created_at).toLocaleString()}</span></li>)}
-        {data.audit.length === 0 && <li>No entries yet.</li>}
-      </ul>
+      <div className="ow-cols">
+        <section>
+          <h2>Database migrations{missing ? `, ${missing} missing` : ''}</h2>
+          <ul className="ow-panel ow-rows">
+            {data.migrations.map((m) => (
+              <li key={m.name}>
+                <span>{m.name}</span>
+                <strong className={`ow-state${m.applied ? '' : ' ow-bad'}`}>
+                  {m.applied ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}{m.applied ? 'Applied' : 'Missing'}
+                </strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h2>Recent audit entries</h2>
+          <ul className="ow-panel ow-rows">
+            {data.audit.map((a, i) => <li key={i}><span>{a.action}</span><span className="ow-muted">{a.actor_email ?? 'unknown'}, {new Date(a.created_at).toLocaleString()}</span></li>)}
+            {data.audit.length === 0 && <li>No entries yet.</li>}
+          </ul>
+        </section>
+      </div>
     </>
   );
+};
+
+// Unpublished edits survive a refresh.
+const EDITING = 'authaly.owner.editing';
+const readEditing = (): Theme | null => {
+  try {
+    const t = JSON.parse(sessionStorage.getItem(EDITING) ?? 'null') as Theme | null;
+    return t && typeof t.accent === 'string' && typeof t.surface === 'string' && typeof t.highlight === 'string' ? t : null;
+  } catch { return null; }
 };
 
 const COLOURS = [['accent', 'Accent colour'], ['highlight', 'Highlight colour'], ['surface', 'Page background']] as const;
@@ -67,9 +113,14 @@ const DesignView: React.FC = () => {
   const load = useCallback(async () => {
     const next = await loadDesign();
     setState(next);
-    setTheme(next.draft ?? next.versions[0]?.theme ?? DEFAULT_THEME);
+    setTheme(readEditing() ?? next.draft ?? next.versions[0]?.theme ?? DEFAULT_THEME);
   }, []);
   useEffect(() => { load().catch((e) => setError(message(e))); }, [load]);
+
+  useEffect(() => {
+    if (!state) return;
+    try { sessionStorage.setItem(EDITING, JSON.stringify(theme)); } catch { /* blocked */ }
+  }, [state, theme]);
 
   const run = async (done: string, action: () => Promise<unknown>) => {
     setBusy(true); setError(''); setStatus('');
@@ -81,7 +132,12 @@ const DesignView: React.FC = () => {
     void run('Published. Users get it the next time they load Authaly.', async () => { await publishDesign(theme); await load(); });
   };
 
-  if (!state) return error ? <p className="ow-error" role="alert">{error}</p> : <p role="status">Loading design settings…</p>;
+  if (!state) return error ? <p className="ow-error" role="alert">{error}</p> : (
+    <div role="status" aria-label="Loading design settings">
+      <i className="ow-skel ow-skel-title" />
+      <div className="ow-split"><i className="ow-skel ow-skel-block" /><i className="ow-skel ow-skel-block" /></div>
+    </div>
+  );
   return (
     <>
       <h1>Design</h1>
@@ -144,13 +200,20 @@ const DesignView: React.FC = () => {
 };
 
 export const OwnerConsole: React.FC<{ onSignOut: () => void }> = ({ onSignOut }) => {
-  const [section, setSection] = useState<Section>('overview');
+  // The open section lives in the address, so refresh and Back keep your place.
+  const fromHash = (): Section => (window.location.hash === '#design' ? 'design' : 'overview');
+  const [section, setSection] = useState<Section>(fromHash);
+  useEffect(() => {
+    const sync = () => setSection(fromHash());
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
   return (
     <div className="ow-console">
       <nav className="ow-nav" aria-label="Maintenance">
         <img src="/brand/autar-logo-192.webp" width="40" height="40" alt="Authaly" />
         {SECTIONS.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
+          <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => { window.location.hash = id; }}>
             <Icon size={18} /> <span>{label}</span>
           </button>
         ))}

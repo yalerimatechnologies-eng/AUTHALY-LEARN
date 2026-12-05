@@ -26,7 +26,7 @@ Nothing here has been tested against the live project.
 | SEC-02 | Authenticator enrolment and verification | owner | Built | manual |
 | SEC-03 | Server-side owner check | owner + aal2 | Built | SQL |
 | SEC-04 | Owner role protected from administrators | database | Built | SQL |
-| SEC-05 | Idle sign-out, tab-only session | owner | Built | manual |
+| SEC-05 | Idle sign-out (kept across refresh), tab-only session | owner | Built | manual |
 | SEC-06 | Audit of sign-in, draft and publish | owner | Built | SQL (design) |
 | OVR-01 | Account, content and message counts | owner + aal2 | Built | SQL |
 | OVR-02 | Database response time | owner | Built | manual |
