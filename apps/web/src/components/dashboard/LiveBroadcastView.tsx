@@ -135,7 +135,7 @@ export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({
             <div className="text-xl font-bold text-[#0A0D14] mt-1">
               {audioState.activePeerCount}
             </div>
-            <div className="text-[11px] text-[#64748B] mt-1">Live WebRTC mesh nodes</div>
+            <div className="text-[11px] text-[#64748B] mt-1">Students connected now</div>
           </div>
 
           <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">

@@ -8,6 +8,19 @@ import {
   type ChatMessage,
 } from '../services/chatService';
 import type { RecordedVoiceNote } from '../services/voiceNoteService';
+import { NotificationBell } from '../components/NotificationBell';
+import { Learning, type LearningTab } from '../components/student/Learning';
+import { LiveRoom } from '../components/student/LiveRoom';
+
+const TABS = [
+  ['home', 'Home'],
+  ['lessons', 'Lessons'],
+  ['quizzes', 'Quizzes'],
+  ['news', 'News'],
+  ['live', 'Live'],
+  ['chat', 'Chat'],
+] as const;
+type Tab = (typeof TABS)[number][0];
 
 interface Props {
   session: StudentSession;
@@ -41,6 +54,8 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
   const [copied, setCopied] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const uid = session.userId;
+  const [tab, setTab] = useState<Tab>('home');
+  const learningTab: LearningTab | null = tab === 'chat' || tab === 'live' ? null : tab;
 
   useEffect(() => {
     const unsub = chatEngine.subscribe(setChat);
@@ -78,12 +93,12 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
 
   // Mark the administrator's messages as read only while the conversation is visible.
   useEffect(() => {
-    if (unread > 0 && document.visibilityState === 'visible') void chatEngine.markThreadRead(uid);
-  }, [unread, uid, thread.length]);
+    if (tab === 'chat' && unread > 0 && document.visibilityState === 'visible') void chatEngine.markThreadRead(uid);
+  }, [tab, unread, uid, thread.length]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
-  }, [thread.length]);
+  }, [tab, thread.length]);
 
   // Recording timer
   useEffect(() => {
@@ -145,7 +160,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
   const btn = 'min-h-[44px] min-w-[44px] px-3 rounded-xl text-sm font-semibold';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0A0D14]">
+    <div className="flex h-screen flex-col bg-[#F8FAFC] text-[#0A0D14]" style={{ height: '100dvh' }}>
       <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-[#E2E8F0] px-4 h-16 flex items-center justify-between">
         <div className="min-w-0">
           <div className="font-extrabold tracking-tight">Authaly</div>
@@ -158,6 +173,9 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
           >
             {online ? 'Connected' : chat.connection === 'offline' ? 'Offline' : 'Connecting…'}
           </span>
+          <NotificationBell
+            onOpen={(target) => setTab(TABS.find(([id]) => id === target)?.[0] ?? 'home')}
+          />
           <button type="button" onClick={() => void onSignOut()} className={`${btn} border border-[#E2E8F0]`}>
             Sign out
           </button>
@@ -165,6 +183,10 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
       </header>
 
       <main className="flex-1 flex flex-col max-w-2xl w-full mx-auto min-h-0">
+        <Learning tab={learningTab} userId={uid} fullName={session.fullName} email={session.email} />
+        <LiveRoom visible={tab === 'live'} userId={uid} />
+        {tab === 'chat' && (
+        <>
         <div className="px-4 pt-4">
           <h1 className="text-lg font-bold">Chat with your administrator</h1>
           <p className="text-xs text-[#64748B]">Private to you and the administrator. Broadcasts appear here too.</p>
@@ -184,14 +206,14 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3" aria-live="polite">
+        <div className="authaly-chat-bg min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-3" aria-live="polite">
           {hasMore && (
             <button type="button" onClick={() => void chatEngine.loadOlder(uid)} className={`${btn} w-full border border-[#E2E8F0] bg-white`}>
               Load earlier messages
             </button>
           )}
           {thread.length === 0 && (
-            <p className="text-center text-sm text-[#64748B] py-10">No messages yet. Say hello to start the conversation.</p>
+            <p className="text-center text-sm text-white py-10">No messages yet. Say hello to start the conversation.</p>
           )}
           {thread.map((m) => {
             const mine = m.senderRole === 'client';
@@ -200,7 +222,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
               <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                 <div
                   className={`max-w-[85%] rounded-2xl px-4 py-3 break-words shadow-sm ${
-                    mine ? 'bg-[#06080C] text-white rounded-br-sm' : 'bg-white border border-[#E2E8F0] rounded-bl-sm'
+                    mine ? 'bg-[#0055FF] text-white rounded-br-sm' : 'bg-white text-[#0A0D14] rounded-bl-sm'
                   }`}
                 >
                   {m.threadId === ALL_CLIENTS_ID && (
@@ -250,7 +272,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
             );
           })}
           {(adminTyping || adminRecording) && (
-            <div className="text-xs text-[#64748B]" role="status">
+            <div className="text-xs text-white" role="status">
               {adminRecording ? 'Administrator is recording a voice message…' : 'Administrator is typing…'}
             </div>
           )}
@@ -345,7 +367,26 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
             </form>
           )}
         </div>
+        </>
+        )}
       </main>
+
+      <nav className="grid shrink-0 grid-cols-6 border-t border-[#E2E8F0] bg-white">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-current={tab === id ? 'page' : undefined}
+            onClick={() => setTab(id)}
+            className={`min-h-[52px] text-xs ${tab === id ? 'font-bold text-[#0055FF]' : 'text-slate-500'}`}
+          >
+            {label}
+            {id === 'chat' && unread > 0 && (
+              <span className="ml-1 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>
+            )}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 };

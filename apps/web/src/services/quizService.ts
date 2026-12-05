@@ -19,6 +19,7 @@ export interface LearningQuiz {
   maxAttempts?: number;
   opensAt?: string;
   closesAt?: string;
+  audience?: string[]; // student user ids; empty means every student
 }
 
 const STORAGE_KEY = 'authaly.quizzes.live.v2';
@@ -69,6 +70,7 @@ export async function createQuiz(input: {
   opensAt?: string;
   closesAt?: string;
   isPublished?: boolean;
+  audience?: string[];
 }): Promise<LearningQuiz[]> {
   const current = await fetchQuizzes();
   const next: LearningQuiz = {
@@ -80,6 +82,7 @@ export async function createQuiz(input: {
     maxAttempts: input.maxAttempts,
     opensAt: input.opensAt,
     closesAt: input.closesAt,
+    audience: input.audience ?? [],
     createdAt: new Date().toISOString(),
     questions: input.questions,
   };

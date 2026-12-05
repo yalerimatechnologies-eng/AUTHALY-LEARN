@@ -1,7 +1,6 @@
-import { getSupabaseClient } from './authService';
+import { startHost } from './liveAudio';
 import { recordBroadcastSession } from './broadcastHistoryService';
 import { recordAuditEvent } from './auditService';
-import type { RealtimeChannel } from '@supabase/supabase-js';
 
 export interface P2PAudioBroadcastState {
   isBroadcasting: boolean;
@@ -34,8 +33,7 @@ class P2PAudioService {
   private audioContext: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
   private levelInterval: number | null = null;
-  private heartbeatInterval: number | null = null;
-  private channel: RealtimeChannel | null = null;
+  private stopHost: (() => Promise<void>) | null = null;
   private broadcastStartedAt: string | null = null;
   private peakPeerCount = 0;
 
@@ -145,26 +143,25 @@ class P2PAudioService {
       this.notify();
     }, 100);
 
-    await this.connectSignalingChannel();
-
-    // Resilient low-data keepalive heartbeat every 12 seconds so weak 2G/3G links stay locked
-    this.heartbeatInterval = window.setInterval(() => {
-      if (this.channel && this.state.isBroadcasting) {
-        void this.channel.send({
-          type: 'broadcast',
-          event: 'p2p-broadcaster-heartbeat',
-          payload: {
-            roomId: this.state.roomId,
-            bitrateKbps: this.state.audioBitrateKbps,
-            voiceClarityDsp: this.state.voiceClarityDsp,
-            timestamp: new Date().toISOString(),
-          },
-        });
-      }
-    }, 12000);
+    try {
+      await this.audioContext.resume();
+      this.peakPeerCount = 0;
+      this.stopHost = await startHost(
+        this.processedStream,
+        () => this.state.audioBitrateKbps,
+        (count) => {
+          this.state.activePeerCount = count;
+          this.peakPeerCount = Math.max(this.peakPeerCount, count);
+          this.notify();
+        }
+      );
+    } catch (e) {
+      await this.releaseAudio();
+      window.alert(`Live broadcast could not start: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
 
     this.broadcastStartedAt = new Date().toISOString();
-    this.peakPeerCount = 0;
     this.state.isBroadcasting = true;
     this.state.isMuted = false;
     this.notify();
@@ -176,56 +173,19 @@ class P2PAudioService {
     );
   }
 
-  private async connectSignalingChannel(): Promise<void> {
-    const { client: supabase } = getSupabaseClient();
-    if (!supabase) return;
-
-    this.channel = supabase.channel(`p2p-audio:${this.state.roomId}`, {
-      config: {
-        presence: { key: 'broadcaster-admin' },
-        broadcast: { self: false },
-      },
-    });
-
-    this.channel
-      .on('presence', { event: 'sync' }, () => {
-        if (!this.channel) return;
-        const presenceState = this.channel.presenceState();
-        const totalPresent = Object.keys(presenceState).length;
-        const peers = Math.max(0, totalPresent - 1);
-        this.state.activePeerCount = peers;
-        if (peers > this.peakPeerCount) {
-          this.peakPeerCount = peers;
-        }
-        this.notify();
-      })
-      .on('broadcast', { event: 'p2p-peer-join' }, () => {
-        this.state.activePeerCount += 1;
-        if (this.state.activePeerCount > this.peakPeerCount) {
-          this.peakPeerCount = this.state.activePeerCount;
-        }
-        this.notify();
-      });
-
-    await this.channel.subscribe(async (status) => {
-      if (status === 'SUBSCRIBED' && this.channel) {
-        await this.channel.track({
-          role: 'super_admin_broadcaster',
-          bitrateKbps: this.state.audioBitrateKbps,
-          voiceClarityDsp: true,
-          startedAt: new Date().toISOString(),
-        });
-        await this.channel.send({
-          type: 'broadcast',
-          event: 'p2p-broadcaster-online',
-          payload: {
-            bitrateKbps: this.state.audioBitrateKbps,
-            lowDataMode: this.state.lowDataMode,
-            voiceClarityDsp: true,
-          },
-        });
-      }
-    });
+  private async releaseAudio(): Promise<void> {
+    if (this.levelInterval) {
+      clearInterval(this.levelInterval);
+      this.levelInterval = null;
+    }
+    this.mediaStream?.getTracks().forEach((track) => track.stop());
+    this.mediaStream = null;
+    this.processedStream?.getTracks().forEach((track) => track.stop());
+    this.processedStream = null;
+    if (this.audioContext) {
+      await this.audioContext.close();
+      this.audioContext = null;
+    }
   }
 
   public toggleMute(): void {
@@ -244,14 +204,6 @@ class P2PAudioService {
       this.state.audioLevel = 0;
     }
     this.notify();
-
-    if (this.channel) {
-      void this.channel.send({
-        type: 'broadcast',
-        event: 'broadcaster-mute-status',
-        payload: { isMuted: nextMuted },
-      });
-    }
   }
 
   public toggleLowDataMode(): void {
@@ -268,35 +220,9 @@ class P2PAudioService {
     const bitrate = this.state.audioBitrateKbps;
     const roomId = this.state.roomId;
 
-    if (this.levelInterval) {
-      clearInterval(this.levelInterval);
-      this.levelInterval = null;
-    }
-    if (this.heartbeatInterval) {
-      clearInterval(this.heartbeatInterval);
-      this.heartbeatInterval = null;
-    }
-    if (this.mediaStream) {
-      this.mediaStream.getTracks().forEach((track) => track.stop());
-      this.mediaStream = null;
-    }
-    if (this.processedStream) {
-      this.processedStream.getTracks().forEach((track) => track.stop());
-      this.processedStream = null;
-    }
-    if (this.audioContext) {
-      await this.audioContext.close();
-      this.audioContext = null;
-    }
-    if (this.channel) {
-      await this.channel.send({
-        type: 'broadcast',
-        event: 'broadcaster-offline',
-        payload: { endedAt },
-      });
-      await this.channel.unsubscribe();
-      this.channel = null;
-    }
+    await this.stopHost?.();
+    this.stopHost = null;
+    await this.releaseAudio();
 
     this.state.isBroadcasting = false;
     this.state.isMuted = false;

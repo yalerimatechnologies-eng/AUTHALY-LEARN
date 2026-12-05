@@ -1,7 +1,12 @@
--- AUTHALY 008 — Stage 1: secure chat, directory sync, suspension enforcement
--- Additive and rerunnable. Drops only RLS POLICIES on chat_messages/client_directory
--- (they are recreated below). No tables dropped, no rows deleted from user data.
--- Aborts with a diagnostic if the live schema differs from migrations 001-007.
+-- AUTHALY 013: secure chat upgrade, targeted quizzes and live audio signalling.
+-- Needs 008-012. Safe to run more than once. No user data is deleted.
+-- Replaces 008_stage1 (whose sign-up trigger broke registration on some databases).
+CREATE TABLE IF NOT EXISTS public.audit_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_id uuid, actor_email text, action text NOT NULL,
+  target_resource text NOT NULL, target_id text, payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+
 BEGIN;
 
 -- 0. Preconditions --------------------------------------------------------
@@ -305,82 +310,6 @@ CREATE TRIGGER trg_profiles_audit_status
   AFTER UPDATE OF status ON public.profiles
   FOR EACH ROW EXECUTE FUNCTION public.profiles_audit_status();
 
--- 8. New users: always plain student. Privileged roles are granted only by an
---    existing verified administrator (user_roles_admin_manage policy) or SQL. --
-CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-BEGIN
-  INSERT INTO public.profiles (id, email, full_name, avatar_url, status)
-  VALUES (NEW.id, NEW.email,
-          COALESCE(NEW.raw_user_meta_data->>'full_name', ''),
-          COALESCE(NEW.raw_user_meta_data->>'avatar_url', ''),
-          'active'::public.account_status)
-  ON CONFLICT (id) DO UPDATE SET
-    email = EXCLUDED.email,
-    full_name = COALESCE(NULLIF(EXCLUDED.full_name, ''), public.profiles.full_name),
-    updated_at = now();
-
-  IF NOT EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = NEW.id) THEN
-    INSERT INTO public.user_roles (user_id, role) VALUES (NEW.id, 'student'::public.user_role);
-  END IF;
-  RETURN NEW;
-END $$;
-
--- 9. Student -> client_directory sync (students only; privileged roles excluded)
-CREATE OR REPLACE FUNCTION public.sync_client_directory(p_user uuid)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = p_user AND role = 'student')
-     AND NOT EXISTS (SELECT 1 FROM public.user_roles
-                     WHERE user_id = p_user AND role IN ('super_admin','owner','instructor')) THEN
-    INSERT INTO public.client_directory (id, auth_user_id, full_name, email)
-    SELECT p.id::text, p.id, COALESCE(NULLIF(p.full_name, ''), split_part(p.email, '@', 1)), p.email
-    FROM public.profiles p WHERE p.id = p_user
-    ON CONFLICT DO NOTHING;
-    UPDATE public.client_directory d
-       SET full_name = COALESCE(NULLIF(p.full_name, ''), split_part(p.email, '@', 1)), email = p.email
-      FROM public.profiles p
-     WHERE p.id = p_user AND d.auth_user_id = p_user;
-  ELSE
-    DELETE FROM public.client_directory WHERE auth_user_id = p_user;
-  END IF;
-END $$;
-
-CREATE OR REPLACE FUNCTION public.trg_sync_directory_from_roles()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-BEGIN
-  PERFORM public.sync_client_directory(COALESCE(NEW.user_id, OLD.user_id));
-  RETURN COALESCE(NEW, OLD);
-END $$;
-
-CREATE OR REPLACE FUNCTION public.trg_sync_directory_from_profiles()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-BEGIN
-  PERFORM public.sync_client_directory(NEW.id);
-  RETURN NEW;
-END $$;
-
-DROP TRIGGER IF EXISTS trg_directory_roles ON public.user_roles;
-CREATE TRIGGER trg_directory_roles
-  AFTER INSERT OR UPDATE OR DELETE ON public.user_roles
-  FOR EACH ROW EXECUTE FUNCTION public.trg_sync_directory_from_roles();
-
-DROP TRIGGER IF EXISTS trg_directory_profiles ON public.profiles;
-CREATE TRIGGER trg_directory_profiles
-  AFTER UPDATE OF full_name, email ON public.profiles
-  FOR EACH ROW EXECUTE FUNCTION public.trg_sync_directory_from_profiles();
-
-DO $$
-DECLARE legacy integer;
-BEGIN
-  PERFORM public.sync_client_directory(user_id) FROM public.user_roles WHERE role = 'student';
-  SELECT count(*) INTO legacy FROM public.client_directory
-   WHERE auth_user_id IS NULL OR id <> auth_user_id::text;
-  IF legacy > 0 THEN
-    RAISE NOTICE '% legacy client_directory row(s) have id <> auth_user_id; chat threads use auth user ids. Review them.', legacy;
-  END IF;
-END $$;
-
 -- Presence heartbeat (students update only their own row) + admin stats
 CREATE OR REPLACE FUNCTION public.client_heartbeat(p_online boolean DEFAULT true)
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
@@ -441,3 +370,125 @@ BEGIN
 END $$;
 
 COMMIT;
+
+BEGIN;
+-- Quizzes: an empty audience means every student.
+CREATE OR REPLACE FUNCTION public.quiz_for_me(q jsonb)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = public AS $$
+  SELECT CASE WHEN jsonb_typeof(q->'audience') IS DISTINCT FROM 'array' THEN true
+              WHEN jsonb_array_length(q->'audience') = 0 THEN true
+              ELSE (q->'audience') ? auth.uid()::text END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.learner_content()
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT public.is_active_user() THEN RAISE EXCEPTION 'Account is not active'; END IF;
+  RETURN jsonb_build_object(
+    'materials', (SELECT COALESCE(jsonb_agg((m - 'dataUrl') || jsonb_build_object('hasFile', m ? 'dataUrl')), '[]')
+                  FROM public.config_list('live_learning_materials_v2') m),
+    'announcements', (SELECT COALESCE(jsonb_agg(a - 'authorEmail'), '[]')
+                  FROM public.config_list('live_announcements_v2') a),
+    'quizzes', (SELECT COALESCE(jsonb_agg((q - 'questions' - 'audience') || jsonb_build_object('questions',
+                    (SELECT COALESCE(jsonb_agg(x - 'correctIndex' ORDER BY n), '[]')
+                     FROM jsonb_array_elements(q->'questions') WITH ORDINALITY AS t(x,n)))), '[]')
+                  FROM public.config_list('live_learning_quizzes_v2') q
+                  WHERE q->>'isPublished' = 'true' AND public.quiz_for_me(q)));
+END $$;
+
+CREATE OR REPLACE FUNCTION public.open_quiz(p_quiz_id text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE q jsonb;
+BEGIN
+  IF NOT public.is_active_user() THEN RAISE EXCEPTION 'Account is not active'; END IF;
+  SELECT x INTO q FROM public.config_list('live_learning_quizzes_v2') x
+  WHERE x->>'id' = p_quiz_id AND x->>'isPublished' = 'true' AND public.quiz_for_me(x) LIMIT 1;
+  IF q IS NULL THEN RAISE EXCEPTION 'Quiz is not available'; END IF;
+  IF now() < NULLIF(q->>'opensAt','')::timestamptz THEN RAISE EXCEPTION 'Quiz is not open yet'; END IF;
+  RETURN q;
+END $$;
+REVOKE ALL ON FUNCTION public.open_quiz(text) FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.trg_notify_content()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE n jsonb := to_jsonb(NEW); o jsonb; k text; item jsonb; title text; tab text; only_id text;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN o := to_jsonb(OLD); END IF;
+  k := COALESCE(n->>'key', n->>'config_key');
+  IF k NOT IN ('live_learning_materials_v2','live_learning_quizzes_v2','live_announcements_v2') THEN RETURN NULL; END IF;
+  title := CASE k WHEN 'live_learning_materials_v2' THEN 'New learning material'
+                  WHEN 'live_learning_quizzes_v2' THEN 'New quiz published' ELSE 'New announcement' END;
+  tab := CASE k WHEN 'live_learning_materials_v2' THEN 'lessons'
+                WHEN 'live_learning_quizzes_v2' THEN 'quizzes' ELSE 'news' END;
+  FOR item IN
+    SELECT x FROM public.json_items(COALESCE(n->'value', n->'config_value')) x
+    WHERE (k <> 'live_learning_quizzes_v2' OR x->>'isPublished' = 'true')
+      AND NOT EXISTS (SELECT 1 FROM public.json_items(COALESCE(o->'value', o->'config_value')) y
+                      WHERE y->>'id' = x->>'id'
+                        AND (k <> 'live_learning_quizzes_v2' OR y->>'isPublished' = 'true'))
+  LOOP
+    IF jsonb_typeof(item->'audience') = 'array' AND jsonb_array_length(item->'audience') > 0 THEN
+      FOR only_id IN SELECT jsonb_array_elements_text(item->'audience') LOOP
+        PERFORM public.notify_students(title, left(COALESCE(item->>'title',''), 120), tab, only_id);
+      END LOOP;
+    ELSE
+      PERFORM public.notify_students(title, left(COALESCE(item->>'title',''), 120), tab);
+    END IF;
+  END LOOP;
+  RETURN NULL;
+EXCEPTION WHEN others THEN RAISE WARNING 'notify content: %', SQLERRM; RETURN NULL;
+END $$;
+
+-- Live audio: only signalling passes through the database; audio goes device to device.
+CREATE TABLE IF NOT EXISTS public.live_session (
+  id int PRIMARY KEY CHECK (id = 1), session_id uuid NOT NULL,
+  is_live boolean NOT NULL DEFAULT false, heartbeat_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE public.live_session ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.live_session FROM anon, authenticated;
+
+CREATE TABLE IF NOT EXISTS public.live_signals (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  session_id uuid NOT NULL, student_id uuid NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('join','offer','answer')),
+  sdp text CHECK (length(sdp) <= 20000),
+  created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS idx_live_signals_session ON public.live_signals(session_id, id);
+ALTER TABLE public.live_signals ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.live_signals FROM anon, authenticated;
+GRANT SELECT, INSERT ON public.live_signals TO authenticated;
+DROP POLICY IF EXISTS live_signals_read ON public.live_signals;
+CREATE POLICY live_signals_read ON public.live_signals FOR SELECT TO authenticated
+  USING (public.is_super_admin() OR (public.is_active_user() AND student_id = auth.uid()));
+DROP POLICY IF EXISTS live_signals_write ON public.live_signals;
+CREATE POLICY live_signals_write ON public.live_signals FOR INSERT TO authenticated WITH CHECK (
+  (public.is_super_admin() AND kind = 'offer')
+  OR (public.is_active_user() AND student_id = auth.uid() AND kind IN ('join','answer')));
+
+CREATE OR REPLACE FUNCTION public.live_start()
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v uuid := gen_random_uuid();
+BEGIN
+  IF NOT public.is_super_admin() THEN RAISE EXCEPTION 'Administrator verification required'; END IF;
+  INSERT INTO public.live_session (id, session_id, is_live, heartbeat_at) VALUES (1, v, true, now())
+  ON CONFLICT (id) DO UPDATE SET session_id = v, is_live = true, heartbeat_at = now();
+  PERFORM public.notify_students('Live class started', 'Open the Live tab to listen', 'live');
+  RETURN v;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.live_ping(p_live boolean DEFAULT true)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT public.is_super_admin() THEN RAISE EXCEPTION 'Administrator verification required'; END IF;
+  UPDATE public.live_session SET is_live = p_live, heartbeat_at = now() WHERE id = 1;
+END $$;
+
+CREATE OR REPLACE FUNCTION public.live_status()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE((SELECT jsonb_build_object('live', true, 'sessionId', session_id) FROM public.live_session
+    WHERE id = 1 AND is_live AND heartbeat_at > now() - interval '30 seconds'
+      AND (public.is_super_admin() OR public.is_active_user())), jsonb_build_object('live', false));
+$$;
+REVOKE ALL ON FUNCTION public.live_start(), public.live_ping(boolean), public.live_status() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.live_start(), public.live_ping(boolean), public.live_status() TO authenticated;
+COMMIT;
+SELECT 'Authaly chat, quizzes, notifications and live audio are ready' AS result;

@@ -118,6 +118,17 @@ export const ChatView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileShowThread, setMobileShowThread] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [voicePreview, setVoicePreview] = useState<{
+    note: NonNullable<Awaited<ReturnType<typeof chatEngine.stopVoiceRecordingForPreview>>>;
+    url: string;
+    to: string;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (voicePreview) URL.revokeObjectURL(voicePreview.url);
+    };
+  }, [voicePreview]);
   const [showProfileDrawer, setShowProfileDrawer] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -155,7 +166,7 @@ export const ChatView: React.FC = () => {
       return;
     }
     const timer = window.setInterval(() => {
-      setRecordingSeconds((prev) => prev + 1);
+      setRecordingSeconds(chatEngine.getRecordingSeconds());
     }, 1000);
     return () => clearInterval(timer);
   }, [chatState.isRecordingVoice]);
@@ -196,7 +207,9 @@ export const ChatView: React.FC = () => {
   const handleVoiceToggle = async () => {
     if (!selectedRecipientId) return;
     if (chatState.isRecordingVoice) {
-      await chatEngine.stopVoiceRecording(selectedRecipientId);
+      const note = await chatEngine.stopVoiceRecordingForPreview();
+      // The recipient is fixed here, so switching chats cannot misdirect the note.
+      if (note) setVoicePreview({ note, url: URL.createObjectURL(note.blob), to: selectedRecipientId });
     } else {
       await chatEngine.startVoiceRecording();
     }
@@ -498,11 +511,11 @@ export const ChatView: React.FC = () => {
           </div>
 
           {/* Scrollable Message Stream */}
-          <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 min-h-0">
+          <div className="authaly-chat-bg flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 min-h-0">
             {conversation.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center text-[#64748B] px-4">
                 <MessageSquare className="w-8 h-8 text-[#94A3B8] mb-2" />
-                <p className="text-sm font-semibold text-[#0A0D14]">
+                <p className="text-sm font-semibold text-white">
                   {selectedRecipientId === ALL_CLIENTS_ID
                     ? 'Global Client Broadcast Channel Ready'
                     : selectedClient
@@ -524,7 +537,7 @@ export const ChatView: React.FC = () => {
                     <div
                       className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 shadow-sm break-words ${
                         isAdmin
-                          ? 'bg-[#06080C] text-white rounded-br-sm'
+                          ? 'bg-[#0055FF] text-white rounded-br-sm'
                           : 'bg-white text-[#0A0D14] border border-[#E2E8F0] rounded-bl-sm'
                       }`}
                     >
@@ -556,6 +569,38 @@ export const ChatView: React.FC = () => {
             <div ref={messagesEndRef} />
           </div>
 
+          {chatState.isRecordingVoice && (
+            <div className="flex items-center justify-end gap-2 border-t border-[#E2E8F0] bg-white px-3 pt-2 text-xs font-semibold">
+              <span className="mr-auto text-red-600" role="status">{chatState.isRecordingPaused ? 'Paused' : 'Recording'}</span>
+              <button type="button" className="rounded-lg border px-3 py-2" onClick={() => (chatState.isRecordingPaused ? chatEngine.resumeVoiceRecording() : chatEngine.pauseVoiceRecording())}>
+                {chatState.isRecordingPaused ? 'Resume' : 'Pause'}
+              </button>
+              <button type="button" className="rounded-lg border px-3 py-2 text-red-600" onClick={() => chatEngine.cancelVoiceRecording()}>Discard</button>
+            </div>
+          )}
+          {voicePreview && (
+            <div className="space-y-2 border-t border-[#E2E8F0] bg-white p-3 text-xs font-semibold">
+              <p>Review before sending{voicePreview.to !== selectedRecipientId ? ' (for the chat where you recorded it)' : ''}</p>
+              <audio controls src={voicePreview.url} className="h-10 w-full">
+                <track kind="captions" />
+              </audio>
+              <div className="flex justify-end gap-2">
+                <button type="button" className="rounded-lg border px-3 py-2 text-red-600" onClick={() => setVoicePreview(null)}>Delete</button>
+                <button
+                  type="button"
+                  className="rounded-lg bg-[#0055FF] px-3 py-2 text-white"
+                  onClick={() => {
+                    const { note, to } = voicePreview;
+                    setVoicePreview(null);
+                    void chatEngine.sendVoiceNote(to, note);
+                  }}
+                >
+                  Send voice message
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Sticky Bottom Composer — Never Overlaps */}
           <form
             onSubmit={(e) => void handleSendText(e)}
@@ -574,7 +619,7 @@ export const ChatView: React.FC = () => {
               {chatState.isRecordingVoice ? (
                 <>
                   <Square className="w-4 h-4" />
-                  <span>Stop ({recordingSeconds}s)</span>
+                  <span>Review ({recordingSeconds}s)</span>
                 </>
               ) : (
                 <>

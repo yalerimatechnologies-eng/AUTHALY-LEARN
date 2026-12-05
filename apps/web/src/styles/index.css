@@ -166,3 +166,22 @@ body {
   .authaly-glass-card-3d { transform: none !important; transition: none; }
   .authaly-btn-3d { transition: none; }
 }
+
+/* Original layered backgrounds, drawn with gradients only (no image downloads). */
+.authaly-chat-bg {
+  background-color: #071a3d;
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(0, 200, 255, 0.28), transparent 38%),
+    radial-gradient(circle at 85% 75%, rgba(0, 85, 255, 0.4), transparent 45%),
+    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1.5px),
+    linear-gradient(160deg, #06122b, #0a2a63);
+  background-size: auto, auto, 22px 22px, auto;
+}
+.authaly-quiz-bg {
+  background-color: #1b1250;
+  background-image:
+    radial-gradient(circle at 80% 10%, rgba(167, 139, 250, 0.4), transparent 40%),
+    radial-gradient(circle at 10% 90%, rgba(0, 200, 255, 0.28), transparent 45%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.04) 0 2px, transparent 2px 18px),
+    linear-gradient(165deg, #130c3a, #2a1b73);
+}

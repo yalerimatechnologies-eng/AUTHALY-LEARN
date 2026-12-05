@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   HelpCircle,
   Plus,
@@ -15,6 +15,7 @@ import {
   type QuizQuestion,
 } from '../../services/quizService';
 import { QUIZ_TEMPLATES } from '../../services/quizTemplates';
+import { fetchClientDirectory, type ClientProfile } from '../../services/clientDirectoryService';
 
 interface QuizManagementViewProps {
   quizzes: Quiz[];
@@ -40,6 +41,17 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
   const [opensAt, setOpensAt] = useState<string>('');
   const [closesAt, setClosesAt] = useState<string>('');
   const [publishNow, setPublishNow] = useState<boolean>(true);
+  const [toSelected, setToSelected] = useState<boolean>(false);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [students, setStudents] = useState<ClientProfile[]>([]);
+
+  useEffect(() => {
+    if (isCreating) {
+      fetchClientDirectory()
+        .then(setStudents)
+        .catch(() => setNotice('Could not load the student list.'));
+    }
+  }, [isCreating]);
 
   const applyTemplate = (name: string) => {
     const template = QUIZ_TEMPLATES.find((item) => item.name === name);
@@ -93,7 +105,13 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
       return;
     }
 
+    if (toSelected && chosen.length === 0) {
+      alert('Select at least one student, or choose All students.');
+      return;
+    }
+
     const updated = await createQuiz({
+      audience: toSelected ? chosen : [],
       maxAttempts: attempts,
       opensAt: opensAt ? new Date(opensAt).toISOString() : undefined,
       closesAt: closesAt ? new Date(closesAt).toISOString() : undefined,
@@ -112,6 +130,8 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
     setOpensAt('');
     setClosesAt('');
     setQuestions([]);
+    setToSelected(false);
+    setChosen([]);
     setIsCreating(false);
     setNotice(`Quiz "${created.title}" ${created.isPublished ? 'published' : 'saved as draft'}.`);
     setTimeout(() => setNotice(null), 4000);
@@ -123,7 +143,7 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="authaly-quiz-bg space-y-6 rounded-3xl p-3">
       {/* Header bar */}
       <div className="rounded-3xl bg-white p-6 border border-silver-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -273,6 +293,33 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
             </div>
           )}
 
+          <fieldset className="space-y-2 rounded-2xl border border-silver-300 p-3 text-xs">
+            <legend className="px-1 font-bold">Who receives this quiz?</legend>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="audience" checked={!toSelected} onChange={() => setToSelected(false)} />
+              All students
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="audience" checked={toSelected} onChange={() => setToSelected(true)} />
+              Selected students only ({chosen.length} chosen)
+            </label>
+            {toSelected && (
+              <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl bg-silver-50 p-2">
+                {students.length === 0 && <p>No students found yet.</p>}
+                {students.map((s) => (
+                  <label key={s.id} className="flex items-center gap-2 py-1">
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(s.id)}
+                      onChange={(e) => setChosen((c) => (e.target.checked ? [...c, s.id] : c.filter((x) => x !== s.id)))}
+                    />
+                    {s.fullName} ({s.email})
+                  </label>
+                ))}
+              </div>
+            )}
+          </fieldset>
+
           <label className="flex items-center gap-2 text-xs">
             <input type="checkbox" checked={publishNow} onChange={(e) => setPublishNow(e.target.checked)} />
             Publish now (untick to save a draft)
@@ -317,6 +364,9 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
                     </span>
                   </div>
                   <p className="text-[11px] text-charcoal-600 truncate">{quiz.topic}</p>
+                  <p className="text-[11px] font-semibold text-electric-blue">
+                    {quiz.audience?.length ? `For ${quiz.audience.length} selected student(s)` : 'For all students'}
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
