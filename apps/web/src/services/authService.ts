@@ -57,11 +57,13 @@ export function getSupabaseClient(): { client: SupabaseClient | null; configErro
 }
 
 export async function fetchVerifiedRoles(client: SupabaseClient, userId: string): Promise<UserRole[]> {
+  // Fail closed: a lookup error is an error, never "no roles" and never a metadata fallback.
   const { data, error } = await client.from('user_roles').select('role').eq('user_id', userId);
   if (error) {
-    throw new AuthalyError('AUTH_FAILED', `Could not read account roles: ${error.message}`);
+    console.warn('[authaly:role_lookup_failed]', error.code, error.message);
+    throw new AuthalyError('DB', 'Could not verify your account role. Check your connection and try again.');
   }
-  return (data ?? []).map((r: { role: string }) => r.role as UserRole);
+  return ((data ?? []) as Array<{ role: string }>).map((r) => r.role as UserRole);
 }
 
 export async function signInSuperAdminPrimary(email: string, password: string): Promise<AuthStepResult> {
@@ -208,31 +210,162 @@ export async function verifySuperAdminTotp(factorId: string, code: string): Prom
   };
 }
 
-// Rebuilds the admin session after a reload from the stored Supabase session.
-// Never signs out: a network failure throws so the caller can offer a retry.
-export async function restoreSuperAdmin(): Promise<{
-  assurance: 'aal2';
-  userId: string;
-  email: string;
-  roles: UserRole[];
-} | null> {
-  const { client } = getSupabaseClient();
-  if (!client) return null;
-  const { data, error } = await client.auth.getSession();
-  if (error) throw error;
-  const user = data.session?.user;
-  if (!user) return null;
-  const { data: aal, error: aalError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aalError) throw aalError;
-  if (aal.currentLevel !== 'aal2') return null;
-  const roles = await fetchVerifiedRoles(client, user.id);
-  if (!roles.includes('super_admin')) return null;
-  return { assurance: 'aal2', userId: user.id, email: user.email ?? SUPER_ADMIN_EMAIL, roles };
-}
-
 export async function signOutSuperAdmin(): Promise<void> {
   const { client } = getSupabaseClient();
   if (client) {
     await client.auth.signOut();
   }
+}
+
+// ---------------------------------------------------------------------------
+// Session restoration (survives page refresh; server-validated, fails closed)
+// ---------------------------------------------------------------------------
+
+export interface RestoredAdminSession {
+  userId: string;
+  email: string;
+  roles: UserRole[];
+  assurance: 'aal2';
+}
+
+/** Restores an administrator session only if the role AND aal2 are genuinely verified. */
+export async function restoreAdminSession(): Promise<RestoredAdminSession | null> {
+  const { client } = getSupabaseClient();
+  if (!client) return null;
+  const { data: sessionData } = await client.auth.getSession();
+  if (!sessionData.session) return null;
+  const { data: userData, error } = await client.auth.getUser(); // validated by the Auth server
+  if (error || !userData.user) return null;
+  const roles = await fetchVerifiedRoles(client, userData.user.id);
+  if (!roles.includes('super_admin')) return null;
+  const { data: aal, error: aalError } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aalError || aal.currentLevel !== 'aal2') return null;
+  return {
+    userId: userData.user.id,
+    email: userData.user.email ?? SUPER_ADMIN_EMAIL,
+    roles,
+    assurance: 'aal2',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Student authentication
+// ---------------------------------------------------------------------------
+
+export interface StudentSession {
+  userId: string;
+  email: string;
+  fullName: string;
+}
+
+export type StudentRestoreResult =
+  | { kind: 'ok'; session: StudentSession }
+  | { kind: 'none' }
+  | { kind: 'suspended' | 'pending' }
+  | { kind: 'not_student' };
+
+async function loadStudentAccess(client: SupabaseClient, userId: string, email: string): Promise<StudentRestoreResult> {
+  const roles = await fetchVerifiedRoles(client, userId);
+  if (roles.some((r) => r === 'super_admin' || r === 'owner' || r === 'instructor') || !roles.includes('student')) {
+    return { kind: 'not_student' };
+  }
+  const { data: profile, error } = await client
+    .from('profiles')
+    .select('status, full_name')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error || !profile) {
+    throw new AuthalyError('DB', 'Could not load your profile. Check your connection and try again.');
+  }
+  const row = profile as { status: string; full_name: string | null };
+  if (row.status === 'suspended') return { kind: 'suspended' };
+  if (row.status === 'pending') return { kind: 'pending' };
+  return { kind: 'ok', session: { userId, email, fullName: row.full_name || email.split('@')[0] } };
+}
+
+export async function restoreStudentSession(): Promise<StudentRestoreResult> {
+  const { client } = getSupabaseClient();
+  if (!client) return { kind: 'none' };
+  const { data: sessionData } = await client.auth.getSession();
+  if (!sessionData.session) return { kind: 'none' };
+  const { data: userData, error } = await client.auth.getUser();
+  if (error || !userData.user) return { kind: 'none' };
+  return loadStudentAccess(client, userData.user.id, userData.user.email ?? '');
+}
+
+export async function registerStudent(
+  fullName: string,
+  email: string,
+  password: string
+): Promise<{ needsEmailConfirmation: boolean }> {
+  const { client, configError } = getSupabaseClient();
+  if (!client) throw new AuthalyError('CONFIG_MISSING', configError ?? 'Supabase configuration missing.');
+
+  const name = fullName.trim();
+  const mail = email.trim().toLowerCase();
+  if (name.length < 2 || name.length > 80) throw new AuthalyError('AUTH_FAILED', 'Enter your full name.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) throw new AuthalyError('AUTH_FAILED', 'Enter a valid email address.');
+  if (password.length < 8) throw new AuthalyError('AUTH_FAILED', 'Use a password of at least 8 characters.');
+
+  // Role is NOT sent: the database assigns "student" to every new account.
+  const { data, error } = await client.auth.signUp({
+    email: mail,
+    password,
+    options: { data: { full_name: name } },
+  });
+  if (error) {
+    throw new AuthalyError('AUTH_FAILED', toSafeMessage(error, 'Registration failed. Please try again.'));
+  }
+  return { needsEmailConfirmation: !data.session };
+}
+
+export async function signInStudent(email: string, password: string): Promise<StudentSession> {
+  const { client, configError } = getSupabaseClient();
+  if (!client) throw new AuthalyError('CONFIG_MISSING', configError ?? 'Supabase configuration missing.');
+
+  const { data, error } = await client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  if (error || !data.user) {
+    throw new AuthalyError('AUTH_FAILED', toSafeMessage(error, 'Invalid email or password.'));
+  }
+
+  let access: StudentRestoreResult;
+  try {
+    access = await loadStudentAccess(client, data.user.id, data.user.email ?? '');
+  } catch (e) {
+    await client.auth.signOut();
+    throw e;
+  }
+  if (access.kind !== 'ok') {
+    await client.auth.signOut();
+    const msg =
+      access.kind === 'suspended'
+        ? 'This account is suspended. Contact the administrator.'
+        : access.kind === 'pending'
+          ? 'This account is awaiting activation.'
+          : 'This sign-in is for students. Administrators use the secure administrator entry.';
+    throw new AuthalyError('FORBIDDEN', msg);
+  }
+
+  // Students who enrolled an authenticator must complete it (enrolment UI arrives in Stage 3).
+  const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+    await client.auth.signOut();
+    throw new AuthalyError('MFA_REQUIRED', 'Two-factor verification is required for this account.');
+  }
+  return access.session;
+}
+
+export async function signOutCurrentUser(): Promise<void> {
+  const { client } = getSupabaseClient();
+  if (client) await client.auth.signOut();
+}
+
+/** Calls back when the session ends for any reason (logout elsewhere, expiry, revocation). */
+export function onSignedOut(callback: () => void): () => void {
+  const { client } = getSupabaseClient();
+  if (!client) return () => {};
+  const { data } = client.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT') callback();
+  });
+  return () => data.subscription.unsubscribe();
 }

@@ -1,535 +1,351 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, BookOpen, HelpCircle, Home, MessageCircle, User } from 'lucide-react';
-import { StudentAuth, button, field } from './StudentAuth';
-import { NotificationBell } from '../components/NotificationBell';
-import { voiceNoteRecorder } from '../services/voiceNoteService';
-import { uploadVoice } from '../services/voiceStorage';
-import { VoiceNote } from '../components/VoiceNote';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { getSupabaseClient, type StudentSession } from '../services/authService';
 import {
-  TEACHER_ID, db, errorText, loadContent, loadLearner, loadMessages, materialFile, sendMessage,
-  submitQuiz, startQuiz, touchPresence, updateName, countUnread,
-  type Content, type Learner, type Material, type Message, type Quiz,
-} from '../services/studentService';
+  ALL_CLIENTS_ID,
+  CHAT_ADMIN_ID,
+  chatEngine,
+  type ChatEngineState,
+  type ChatMessage,
+} from '../services/chatService';
+import type { RecordedVoiceNote } from '../services/voiceNoteService';
 
-function readPref(key: string): string | null {
-  try { return localStorage.getItem(key); } catch { return null; }
+interface Props {
+  session: StudentSession;
+  onSignOut: () => void | Promise<void>;
 }
-function writePref(key: string, value: string): void {
-  try { localStorage.setItem(key, value); } catch { /* storage unavailable */ }
+
+const EMPTY_STATE: ChatEngineState = {
+  isChatEnabled: true,
+  messages: [],
+  typingUsers: {},
+  isRecordingVoice: false,
+};
+
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-const card = 'rounded-2xl border border-silver-200 bg-white p-4 space-y-2';
-const muted = 'text-sm text-slate-500';
+function formatClock(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
 
-const Problem: React.FC<{ text: string; onRetry?: () => void }> = ({ text, onRetry }) => (
-  <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
-    {text}
-    {onRetry && <button type="button" className="ml-2 font-bold underline" onClick={onRetry}>Retry</button>}
-  </div>
-);
-
-const Lessons: React.FC<{ items: Material[] }> = ({ items }) => {
-  const [files, setFiles] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState('');
-  const [error, setError] = useState('');
-  const open = async (id: string) => {
-    setBusy(id);
-    setError('');
-    try {
-      const url = await materialFile(id);
-      setFiles((f) => ({ ...f, [id]: url }));
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy('');
-    }
-  };
-  return (
-    <>
-      {error && <Problem text={error} />}
-      {items.length === 0 && <p className={muted}>No lessons or notes have been published yet.</p>}
-      {items.map((m) => (
-        <article key={m.id} className={card}>
-          <h3 className="font-bold">{m.title}</h3>
-          <p className={muted}>{m.category.replace('_', ' ')} · {Math.ceil(m.sizeBytes / 1024)} KB</p>
-          {!m.hasFile && <p className={muted}>No file attached.</p>}
-          {m.hasFile && !files[m.id] && (
-            <button type="button" className={button} disabled={busy === m.id} onClick={() => void open(m.id)}>
-              {busy === m.id ? 'Loading…' : 'Load file'}
-            </button>
-          )}
-          {files[m.id] && m.mimeType.startsWith('audio/') && <audio controls src={files[m.id]} className="w-full" />}
-          {files[m.id] && <a className="block text-sm font-bold text-electric-blue underline" href={files[m.id]} download={m.title}>Save to device</a>}
-        </article>
-      ))}
-    </>
-  );
-};
-
-const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ content, onSubmitted }) => {
-  const [active, setActive] = useState<Quiz | null>(null);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [result, setResult] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [endsAt, setEndsAt] = useState<number | null>(null);
-  const [left, setLeft] = useState<number | null>(null);
-
-  const begin = async (quiz: Quiz) => {
-    setBusy(true);
-    setError('');
-    setResult('');
-    try {
-      const seconds = await startQuiz(quiz.id);
-      setEndsAt(seconds === null ? null : Date.now() + seconds * 1000);
-      setLeft(seconds);
-      setAnswers({});
-      setActive(quiz);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submit = async () => {
-    if (!active) return;
-    setBusy(true);
-    setError('');
-    try {
-      const r = await submitQuiz(active.id, answers);
-      setResult(`${active.title}: you scored ${r.score} of ${r.total}.`);
-      setActive(null);
-      onSubmitted();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Keep the latest answers available to the timer.
-  const submitRef = useRef(submit);
-  submitRef.current = submit;
+export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
+  const [chat, setChat] = useState<ChatEngineState>(EMPTY_STATE);
+  const [draft, setDraft] = useState('');
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [preview, setPreview] = useState<{ note: RecordedVoiceNote; url: string } | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const uid = session.userId;
 
   useEffect(() => {
-    if (!active || endsAt === null) return undefined;
-    const tick = window.setInterval(() => {
-      const remaining = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
-      setLeft(remaining);
-      if (remaining === 0) {
-        window.clearInterval(tick);
-        void submitRef.current();
-      }
-    }, 1000);
-    return () => window.clearInterval(tick);
-  }, [active, endsAt]);
-
-  if (active) {
-    return (
-      <>
-        <h3 className="font-bold">{active.title}</h3>
-        {left !== null && (
-          <p role="timer" className="sticky top-0 rounded-xl bg-charcoal-950 p-2 text-center font-bold text-white">
-            Time left {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
-          </p>
-        )}
-        {active.questions.map((q, i) => (
-          <fieldset key={q.id} className={card}>
-            <legend className="font-semibold">{i + 1}. {q.prompt}</legend>
-            {q.options.map((o, n) => (
-              <label key={n} className="flex items-center gap-3 py-2 text-sm">
-                <input type="radio" name={q.id} checked={answers[q.id] === n} onChange={() => setAnswers((a) => ({ ...a, [q.id]: n }))} />
-                {o}
-              </label>
-            ))}
-          </fieldset>
-        ))}
-        {error && <Problem text={error} />}
-        <div className="flex gap-2">
-          <button type="button" className={button} disabled={busy || Object.keys(answers).length < active.questions.length} onClick={() => void submit()}>
-            {busy ? 'Submitting…' : 'Submit answers'}
-          </button>
-          <button type="button" className="px-3 text-sm font-semibold" onClick={() => setActive(null)}>Cancel</button>
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <>
-      {result && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{result}</p>}
-      {error && <Problem text={error} />}
-      {content.quizzes.length === 0 && <p className={muted}>No quizzes are published yet.</p>}
-      {content.quizzes.map((q) => (
-        <article key={q.id} className={card}>
-          <h3 className="font-bold">{q.title}</h3>
-          <p className={muted}>{q.topic} · {q.questions.length} questions</p>
-          <p className={muted}>
-            {q.timeLimitMinutes > 0 ? `${q.timeLimitMinutes} minutes` : 'Untimed'} · attempts {content.attempts.filter((a) => a.quiz_id === q.id).length}
-            {q.maxAttempts ? ` of ${q.maxAttempts}` : ''}
-            {q.closesAt ? ` · closes ${new Date(q.closesAt).toLocaleString()}` : ''}
-            {q.opensAt && Date.parse(q.opensAt) > Date.now() ? ` · opens ${new Date(q.opensAt).toLocaleString()}` : ''}
-          </p>
-          <button type="button" className={button} disabled={busy || q.questions.length === 0} onClick={() => void begin(q)}>Start quiz</button>
-        </article>
-      ))}
-      <h3 className="pt-3 font-bold">My results</h3>
-      {content.attempts.length === 0 && <p className={muted}>You have not submitted a quiz yet.</p>}
-      {content.attempts.map((a) => (
-        <p key={a.id} className={card}>
-          <span className="font-semibold">{a.quiz_title}</span> — {a.score}/{a.total}
-          <span className={`block ${muted}`}>{new Date(a.created_at).toLocaleString()}</span>
-        </p>
-      ))}
-    </>
-  );
-};
-
-const Chat: React.FC<{ me: Learner }> = ({ me }) => {
-  const [messages, setMessages] = useState<Message[] | null>(null);
-  const [text, setText] = useState('');
-  const [recording, setRecording] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const [seconds, setSeconds] = useState(0);
-  const [draft, setDraft] = useState<{ url: string; blob: Blob; seconds: number; reference?: string } | null>(null);
-
-  useEffect(() => {
-    if (!recording || paused) return undefined;
-    const tick = window.setInterval(() => setSeconds((n) => n + 1), 1000);
-    return () => window.clearInterval(tick);
-  }, [recording, paused]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [limit, setLimit] = useState(60);
-
-  const load = useCallback(async () => {
-    try {
-      setMessages(await loadMessages(limit));
-      setError('');
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }, [limit]);
-
-  // Release the microphone if the learner leaves mid-recording.
-  useEffect(() => () => void voiceNoteRecorder.stopRecording().catch(() => undefined), []);
-
-  useEffect(() => {
-    void load();
-    const channel = db()
-      .channel(`learner-chat-${me.id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, () => void load())
-      .subscribe();
-    const timer = window.setInterval(() => void load(), 60000);
-    return () => {
-      window.clearInterval(timer);
-      void db().removeChannel(channel);
-    };
-  }, [load, me.id]);
-
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await action();
-      await load();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const startVoice = () =>
-    run(async () => {
-      setDraft(null);
-      await voiceNoteRecorder.startRecording();
-      setSeconds(0);
-      setPaused(false);
-      setRecording(true);
-    });
-
-  const stopVoice = () =>
-    run(async () => {
-      setRecording(false);
-      const note = await voiceNoteRecorder.stopRecording();
-      setDraft({ url: URL.createObjectURL(note.blob), blob: note.blob, seconds: Math.max(1, seconds) });
-    });
-
-  const togglePause = () => {
-    if (paused) voiceNoteRecorder.resume();
-    else voiceNoteRecorder.pause();
-    setPaused(!paused);
-  };
-
-  const sendVoice = () =>
-    run(async () => {
-      if (!draft) return;
-      // The draft is kept if anything fails, so Send can be pressed again.
-      const reference = draft.reference ?? (await uploadVoice(me.id, draft.blob));
-      setDraft({ ...draft, reference });
-      await sendMessage(me, { audio: reference, seconds: draft.seconds });
-      setDraft(null);
-    });
-
-  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-
-  return (
-    <>
-      {error && <Problem text={error} onRetry={() => void load()} />}
-      {!messages && !error && <p className={muted}>Loading messages…</p>}
-      {messages?.length === 0 && <p className={muted}>No messages yet. Write to your teacher below.</p>}
-      {messages && messages.length >= limit && (
-        <button type="button" className="w-full text-sm font-bold text-electric-blue" onClick={() => setLimit(limit + 60)}>Load older messages</button>
-      )}
-      {messages?.map((m) => (
-        <div key={m.id} className={`${card} ${m.sender_id === me.id ? 'ml-8' : 'mr-8'}`}>
-          <p className="text-xs font-bold">
-            {m.sender_id === me.id ? 'You' : m.sender_name}
-            {m.sender_id === TEACHER_ID && m.recipient_id === 'ALL_CLIENTS' ? ' · to everyone' : ''}
-          </p>
-          {m.message_type === 'voice' && m.media_storage_path
-            ? <VoiceNote reference={m.media_storage_path} seconds={m.duration_seconds} />
-            : <p className="whitespace-pre-wrap break-words text-sm">{m.text_content}</p>}
-        </div>
-      ))}
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (text.trim()) void run(async () => { await sendMessage(me, { text: text.trim() }); setText(''); });
-        }}
-      >
-        <input className={field} aria-label="Message" placeholder="Message your teacher" maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} />
-        <button className={button} disabled={busy || !text.trim()}>Send</button>
-      </form>
-      {!recording && !draft && (
-        <button type="button" className={button} disabled={busy} onClick={() => void startVoice()}>Record voice note</button>
-      )}
-      {recording && (
-        <div className={card}>
-          <p role="status" className="font-bold">{paused ? 'Paused' : 'Recording'} · {clock}</p>
-          <div className="flex gap-2">
-            <button type="button" className={button} onClick={togglePause}>{paused ? 'Resume' : 'Pause'}</button>
-            <button type="button" className={button} disabled={busy} onClick={() => void stopVoice()}>Stop and preview</button>
-          </div>
-        </div>
-      )}
-      {draft && (
-        <div className={card}>
-          <audio controls src={draft.url} className="w-full" />
-          <p className={muted}>{Math.ceil(draft.blob.size / 1024)} KB{busy ? ' · uploading…' : ''}</p>
-          <div className="flex gap-2">
-            <button type="button" className={button} disabled={busy} onClick={() => void sendVoice()}>Send voice note</button>
-            <button type="button" className="px-3 text-sm font-bold text-red-600" onClick={() => setDraft(null)}>Discard</button>
-          </div>
-        </div>
-      )}
-    </>
-  );
-};
-
-const Profile: React.FC<{ me: Learner; onSaved: () => void; onNewPassword: () => void }> = ({ me, onSaved, onNewPassword }) => {
-  const [name, setName] = useState(me.fullName);
-  const [status, setStatus] = useState('');
-  return (
-    <form
-      className={card}
-      onSubmit={(e) => {
-        e.preventDefault();
-        updateName(me.id, name).then(() => { setStatus('Saved.'); onSaved(); }, (err) => setStatus(errorText(err)));
-      }}
-    >
-      <p className={muted}>{me.email} · account {me.status}</p>
-      <input className={field} aria-label="Full name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
-      <button className={button}>Save name</button>
-      {status && <p role="status" className={muted}>{status}</p>}
-      <button type="button" className="block text-sm font-bold text-electric-blue" onClick={onNewPassword}>Change password</button>
-      <button type="button" className="block text-sm font-bold text-red-600" onClick={() => void touchPresence(false).finally(() => db().auth.signOut())}>Sign out</button>
-    </form>
-  );
-};
-
-const TABS = [
-  ['home', 'Home', Home],
-  ['lessons', 'Lessons', BookOpen],
-  ['quizzes', 'Quizzes', HelpCircle],
-  ['news', 'News', Bell],
-  ['chat', 'Teacher', MessageCircle],
-  ['profile', 'Profile', User],
-] as const;
-type Tab = (typeof TABS)[number][0];
-
-const Dashboard: React.FC<{ userId: string; onNewPassword: () => void }> = ({ userId, onNewPassword }) => {
-  const [me, setMe] = useState<Learner | null>(null);
-  const [content, setContent] = useState<Content | null>(null);
-  const [tab, setTab] = useState<Tab>('home');
-  const [error, setError] = useState('');
-  const [online, setOnline] = useState(navigator.onLine);
-  const [unread, setUnread] = useState(0);
-
-  useEffect(() => {
-    const key = `authaly.chatSeen.${userId}`;
-    const refresh = async () => {
-      if (tab === 'chat') {
-        writePref(key, new Date().toISOString());
-        setUnread(0);
-        return;
-      }
-      try {
-        setUnread(await countUnread(readPref(key) ?? new Date(0).toISOString()));
-      } catch (e) {
-        console.warn('[authaly:unread]', errorText(e));
-      }
-    };
-    void refresh();
-    const channel = db()
-      .channel(`learner-unread-${userId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (change) => {
-        if ((change.new as Message).sender_id !== TEACHER_ID) return;
-        void refresh();
-      })
-      .subscribe();
-    return () => {
-      // Messages that arrived while the chat was open count as seen.
-      if (tab === 'chat') writePref(key, new Date().toISOString());
-      void db().removeChannel(channel);
-    };
-  }, [userId, tab]);
-
-  const load = useCallback(async () => {
-    setError('');
-    try {
-      const learner = await loadLearner(userId);
-      setMe(learner);
-      if (learner.status === 'active' && learner.roles.includes('student')) setContent(await loadContent());
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }, [userId]);
-
-  useEffect(() => {
-    void load();
-    const update = () => setOnline(navigator.onLine);
-    window.addEventListener('online', update);
-    window.addEventListener('offline', update);
-    void touchPresence(true);
-    const timer = window.setInterval(() => void touchPresence(true), 60000);
-    return () => {
-      window.removeEventListener('online', update);
-      window.removeEventListener('offline', update);
-      window.clearInterval(timer);
-    };
-  }, [load]);
-
-  const signOut = <button type="button" className={button} onClick={() => void db().auth.signOut()}>Sign out</button>;
-
-  if (me && !me.roles.includes('student')) {
-    return (
-      <main className="space-y-3 p-6">
-        <p>This is not a learner account.</p>
-        <a className="block font-bold text-electric-blue underline" href="/nexa-secure-entry">Go to administrator sign in</a>
-        {signOut}
-      </main>
-    );
-  }
-  if (me && me.status !== 'active') {
-    return <main className="space-y-3 p-6"><p>Your account is {me.status}. Contact your administrator.</p>{signOut}</main>;
-  }
-
-  return (
-    <div className="mx-auto min-h-screen max-w-2xl pb-24">
-      <header className="border-b border-silver-200 bg-white p-4 font-bold">
-        Authaly {!online && <span role="status" className="ml-2 text-sm text-red-600">Offline</span>}
-        <span className="float-right -my-2">
-          <NotificationBell onOpen={(t) => { const match = TABS.find(([id]) => id === t); if (match) setTab(match[0]); }} />
-        </span>
-      </header>
-      <main className="space-y-3 p-4">
-        {error && <Problem text={error} onRetry={() => void load()} />}
-        {!error && (!me || !content) && <p className={muted}>Loading…</p>}
-        {me && content && (
-          <>
-            {tab === 'home' && (
-              <>
-                <h2 className="text-xl font-bold">Welcome, {me.fullName || me.email}</h2>
-                <p className={card}>{content.materials.length} lessons and notes available</p>
-                <p className={card}>
-                  {new Set(content.attempts.map((a) => a.quiz_id).filter((id) => content.quizzes.some((q) => q.id === id))).size} of {content.quizzes.length} published quizzes attempted
-                </p>
-                <p className={card}>{content.announcements[0]?.title ?? 'No announcements yet.'}</p>
-                <button type="button" className={button} onClick={() => void load()}>Refresh</button>
-              </>
-            )}
-            {tab === 'lessons' && <Lessons items={content.materials} />}
-            {tab === 'quizzes' && <Quizzes content={content} onSubmitted={() => void load()} />}
-            {tab === 'news' && (
-              <>
-                {content.announcements.length === 0 && <p className={muted}>No announcements yet.</p>}
-                {content.announcements.map((a) => (
-                  <article key={a.id} className={card}>
-                    <h3 className="font-bold">{a.title}</h3>
-                    <p className="whitespace-pre-wrap text-sm">{a.body}</p>
-                    <p className={muted}>{a.priority} · {new Date(a.createdAt).toLocaleString()}</p>
-                  </article>
-                ))}
-              </>
-            )}
-            {tab === 'chat' && <Chat me={me} />}
-            {tab === 'profile' && <Profile me={me} onSaved={() => void load()} onNewPassword={onNewPassword} />}
-          </>
-        )}
-        {error && !me && signOut}
-        <p className="pt-6 text-center text-xs text-slate-500">Powered by Yalerima Technologies Limited</p>
-      </main>
-      <nav className="fixed inset-x-0 bottom-0 grid grid-cols-6 border-t border-silver-200 bg-white">
-        {TABS.map(([id, label, Icon]) => (
-          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)} className={`flex flex-col items-center gap-1 py-3 text-[11px] ${tab === id ? 'font-bold text-electric-blue' : 'text-slate-500'}`}>
-            <span className="relative">
-              <Icon className="h-5 w-5" />
-              {id === 'chat' && unread > 0 && (
-                <span aria-label={`${unread} unread`} className="absolute -right-3 -top-2 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>
-              )}
-            </span>
-            {label}
-          </button>
-        ))}
-      </nav>
-    </div>
-  );
-};
-
-export const StudentApp: React.FC = () => {
-  const [userId, setUserId] = useState<string | null | undefined>(undefined);
-  const [recovering, setRecovering] = useState(() => new URLSearchParams(window.location.search).has('reset'));
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    try {
-      const { data } = db().auth.onAuthStateChange((event, session) => {
-        if (event === 'PASSWORD_RECOVERY') setRecovering(true);
-        setUserId(session?.user.id ?? null);
-      });
-      return () => data.subscription.unsubscribe();
-    } catch (e) {
-      setError(errorText(e));
-      return undefined;
-    }
+    const unsub = chatEngine.subscribe(setChat);
+    void chatEngine.connect();
+    return unsub;
   }, []);
 
-  if (error) return <main className="p-6"><Problem text={error} /></main>;
-  if (userId === undefined) return <p className="p-6">Loading…</p>;
-  if (!userId) return <StudentAuth />;
-  if (recovering) {
-    return (
-      <StudentAuth
-        initialMode="newPassword"
-        onPasswordSet={() => {
-          window.history.replaceState(null, '', '/');
-          setRecovering(false);
-        }}
-      />
-    );
-  }
-  return <Dashboard key={userId} userId={userId} onNewPassword={() => setRecovering(true)} />;
+  // Presence heartbeat: low-frequency, only while the page is visible.
+  useEffect(() => {
+    const { client } = getSupabaseClient();
+    if (!client) return;
+    const beat = (online: boolean) => {
+      void client.rpc('client_heartbeat', { p_online: online }).then(({ error }) => {
+        if (error) console.warn('[authaly:heartbeat]', error.message);
+      });
+    };
+    beat(true);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') beat(true);
+    }, 120000);
+    const onHide = () => beat(false);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', onHide);
+      beat(false);
+    };
+  }, []);
+
+  const thread = useMemo(
+    () => chat.messages.filter((m) => m.threadId === uid || m.threadId === ALL_CLIENTS_ID),
+    [chat.messages, uid]
+  );
+  const unread = chat.unreadByThread?.[uid] ?? 0;
+
+  // Mark the administrator's messages as read only while the conversation is visible.
+  useEffect(() => {
+    if (unread > 0 && document.visibilityState === 'visible') void chatEngine.markThreadRead(uid);
+  }, [unread, uid, thread.length]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end' });
+  }, [thread.length]);
+
+  // Recording timer
+  useEffect(() => {
+    if (!chat.isRecordingVoice) return;
+    const t = window.setInterval(() => setRecSeconds(chatEngine.getRecordingSeconds()), 500);
+    return () => window.clearInterval(t);
+  }, [chat.isRecordingVoice]);
+
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview.url);
+    };
+  }, [preview]);
+
+  const adminTyping = Boolean(chat.typingUsers[CHAT_ADMIN_ID]);
+  const adminRecording = Boolean(chat.recordingUsers?.[CHAT_ADMIN_ID]);
+  const online = chat.connection === 'online';
+  const hasMore = Boolean(chat.hasMoreByThread?.[uid]);
+
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = draft;
+    if (!text.trim()) return;
+    setDraft('');
+    const reply = replyTo?.id;
+    setReplyTo(null);
+    await chatEngine.sendTextMessage(uid, text, reply);
+  };
+
+  const onDraft = (v: string) => {
+    setDraft(v);
+    void chatEngine.broadcastTyping(uid);
+  };
+
+  const stopForPreview = async () => {
+    const note = await chatEngine.stopVoiceRecordingForPreview();
+    if (note) setPreview({ note, url: URL.createObjectURL(note.blob) });
+  };
+
+  const sendPreview = async () => {
+    if (!preview) return;
+    const { note } = preview;
+    setPreview(null);
+    await chatEngine.sendVoiceNote(uid, note);
+  };
+
+  const copy = async (m: ChatMessage) => {
+    if (!m.textContent) return;
+    try {
+      await navigator.clipboard.writeText(m.textContent);
+      setCopied(m.id);
+      window.setTimeout(() => setCopied(null), 1500);
+    } catch {
+      chatEngine.clearError();
+    }
+  };
+
+  const quoted = (id?: string): ChatMessage | undefined => (id ? chat.messages.find((m) => m.id === id) : undefined);
+  const btn = 'min-h-[44px] min-w-[44px] px-3 rounded-xl text-sm font-semibold';
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#0A0D14]">
+      <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-[#E2E8F0] px-4 h-16 flex items-center justify-between">
+        <div className="min-w-0">
+          <div className="font-extrabold tracking-tight">Authaly</div>
+          <div className="text-xs text-[#64748B] truncate">{session.fullName}</div>
+        </div>
+        <div className="flex items-center gap-3">
+          <span
+            className={`text-xs font-semibold px-2 py-1 rounded-full ${online ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}
+            role="status"
+          >
+            {online ? 'Connected' : chat.connection === 'offline' ? 'Offline' : 'Connecting…'}
+          </span>
+          <button type="button" onClick={() => void onSignOut()} className={`${btn} border border-[#E2E8F0]`}>
+            Sign out
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 flex flex-col max-w-2xl w-full mx-auto min-h-0">
+        <div className="px-4 pt-4">
+          <h1 className="text-lg font-bold">Chat with your administrator</h1>
+          <p className="text-xs text-[#64748B]">Private to you and the administrator. Broadcasts appear here too.</p>
+        </div>
+
+        {chat.lastError && (
+          <div role="alert" className="mx-4 mt-3 flex items-start justify-between gap-3 rounded-xl bg-red-50 text-red-800 text-sm px-3 py-2">
+            <span>{chat.lastError}</span>
+            <button type="button" className="font-semibold underline" onClick={() => chatEngine.clearError()}>
+              Dismiss
+            </button>
+          </div>
+        )}
+        {!chat.isChatEnabled && (
+          <div role="status" className="mx-4 mt-3 rounded-xl bg-amber-50 text-amber-800 text-sm px-3 py-2">
+            Chat is temporarily closed by the administrator. You can still read earlier messages.
+          </div>
+        )}
+
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3" aria-live="polite">
+          {hasMore && (
+            <button type="button" onClick={() => void chatEngine.loadOlder(uid)} className={`${btn} w-full border border-[#E2E8F0] bg-white`}>
+              Load earlier messages
+            </button>
+          )}
+          {thread.length === 0 && (
+            <p className="text-center text-sm text-[#64748B] py-10">No messages yet. Say hello to start the conversation.</p>
+          )}
+          {thread.map((m) => {
+            const mine = m.senderRole === 'client';
+            const q = quoted(m.replyToId);
+            return (
+              <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                <div
+                  className={`max-w-[85%] rounded-2xl px-4 py-3 break-words shadow-sm ${
+                    mine ? 'bg-[#06080C] text-white rounded-br-sm' : 'bg-white border border-[#E2E8F0] rounded-bl-sm'
+                  }`}
+                >
+                  {m.threadId === ALL_CLIENTS_ID && (
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#00C8FF] mb-1">Announcement</div>
+                  )}
+                  {q && (
+                    <div className="mb-2 rounded-lg bg-black/10 px-2 py-1 text-xs opacity-80 truncate">
+                      {q.messageType === 'voice' ? 'Voice message' : q.textContent}
+                    </div>
+                  )}
+                  {m.messageType === 'voice' ? (
+                    m.audioUrl ? (
+                      <audio controls preload="none" src={m.audioUrl} className="max-w-full h-10">
+                        <track kind="captions" />
+                      </audio>
+                    ) : (
+                      <span className="text-xs opacity-70">Loading voice message…</span>
+                    )
+                  ) : (
+                    <p className="text-sm whitespace-pre-wrap">{m.textContent}</p>
+                  )}
+                  <div className="mt-1 flex items-center gap-3 text-[11px] opacity-70">
+                    <span>{formatTime(m.createdAt)}</span>
+                    {mine && m.status === 'sending' && <span>Sending…</span>}
+                    {mine && m.status === 'sent' && <span>{m.readAt ? 'Seen' : 'Sent'}</span>}
+                    {m.status === 'failed' && (
+                      <button type="button" onClick={() => void chatEngine.retryMessage(m.id)} className="font-bold text-red-400 underline min-h-[24px]">
+                        Failed · Retry
+                      </button>
+                    )}
+                    {m.status === 'sent' && (
+                      <button type="button" onClick={() => setReplyTo(m)} className="underline min-h-[24px]">
+                        Reply
+                      </button>
+                    )}
+                    {m.messageType === 'text' && (
+                      <button type="button" onClick={() => void copy(m)} className="underline min-h-[24px]">
+                        {copied === m.id ? 'Copied' : 'Copy'}
+                      </button>
+                    )}
+                  </div>
+                  {m.status === 'failed' && m.failureReason && (
+                    <div className="mt-1 text-[11px] text-red-300">{m.failureReason}</div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          {(adminTyping || adminRecording) && (
+            <div className="text-xs text-[#64748B]" role="status">
+              {adminRecording ? 'Administrator is recording a voice message…' : 'Administrator is typing…'}
+            </div>
+          )}
+          <div ref={endRef} />
+        </div>
+
+        <div className="border-t border-[#E2E8F0] bg-white px-4 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+          {replyTo && (
+            <div className="mb-2 flex items-center justify-between rounded-lg bg-[#F1F5F9] px-3 py-1 text-xs">
+              <span className="truncate">Replying to: {replyTo.messageType === 'voice' ? 'Voice message' : replyTo.textContent}</span>
+              <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="min-h-[32px] min-w-[32px] font-bold">
+                ×
+              </button>
+            </div>
+          )}
+
+          {chat.isRecordingVoice ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-red-600" role="status">
+                ● {chat.isRecordingPaused ? 'Paused' : 'Recording'} {formatClock(recSeconds)}
+              </span>
+              <div className="flex gap-2">
+                <button type="button" className={`${btn} border border-[#E2E8F0]`} onClick={() => chatEngine.cancelVoiceRecording()}>
+                  Cancel
+                </button>
+                {chat.isRecordingPaused ? (
+                  <button type="button" className={`${btn} border border-[#E2E8F0]`} onClick={() => chatEngine.resumeVoiceRecording()}>
+                    Resume
+                  </button>
+                ) : (
+                  <button type="button" className={`${btn} border border-[#E2E8F0]`} onClick={() => chatEngine.pauseVoiceRecording()}>
+                    Pause
+                  </button>
+                )}
+                <button type="button" className={`${btn} bg-[#0055FF] text-white`} onClick={() => void stopForPreview()}>
+                  Stop
+                </button>
+              </div>
+            </div>
+          ) : preview ? (
+            <div className="space-y-2">
+              <audio controls src={preview.url} className="w-full h-10">
+                <track kind="captions" />
+              </audio>
+              <div className="flex justify-end gap-2">
+                <button type="button" className={`${btn} border border-[#E2E8F0]`} onClick={() => setPreview(null)}>
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  className={`${btn} border border-[#E2E8F0]`}
+                  onClick={() => {
+                    setPreview(null);
+                    void chatEngine.startVoiceRecording();
+                  }}
+                >
+                  Re-record
+                </button>
+                <button type="button" className={`${btn} bg-[#0055FF] text-white`} onClick={() => void sendPreview()}>
+                  Send voice message
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={send} className="flex items-end gap-2">
+              <textarea
+                value={draft}
+                onChange={(e) => onDraft(e.target.value)}
+                rows={1}
+                maxLength={4000}
+                placeholder="Write a message"
+                aria-label="Message"
+                disabled={!chat.isChatEnabled}
+                className="flex-1 min-h-[44px] max-h-32 resize-none rounded-xl border border-[#E2E8F0] px-3 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-[#0055FF] disabled:bg-[#F1F5F9]"
+              />
+              <button
+                type="button"
+                aria-label="Record voice message"
+                disabled={!chat.isChatEnabled}
+                onClick={() => void chatEngine.startVoiceRecording()}
+                className={`${btn} border border-[#E2E8F0] disabled:opacity-50`}
+              >
+                Voice
+              </button>
+              <button
+                type="submit"
+                disabled={!draft.trim() || !chat.isChatEnabled}
+                className={`${btn} bg-[#0055FF] text-white disabled:opacity-50`}
+              >
+                Send
+              </button>
+            </form>
+          )}
+        </div>
+      </main>
+    </div>
+  );
 };

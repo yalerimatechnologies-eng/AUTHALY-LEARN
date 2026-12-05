@@ -225,6 +225,11 @@ export const ChatView: React.FC = () => {
 
   return (
     <div className="flex flex-col space-y-4 w-full min-w-0">
+      {chatState.lastError && (
+        <div role="alert" className="rounded-xl bg-red-50 text-red-800 text-sm px-3 py-2">
+          {chatState.lastError}
+        </div>
+      )}
       {/* Top Mode Selection Bar: Chat with All Clients OR Select Individual Client */}
       <div className="bg-white rounded-2xl border border-[#E2E8F0] p-3 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
