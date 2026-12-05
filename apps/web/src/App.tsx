@@ -3,7 +3,6 @@ import { SuperAdminLogin, type AuthenticatedAdminSession } from './pages/SuperAd
 import { SuperAdminDashboard } from './pages/SuperAdminDashboard';
 import { StudentAuth } from './pages/StudentAuth';
 import { StudentApp } from './pages/StudentApp';
-import { MaintenancePage } from './pages/MaintenancePage';
 import {
   onSignedOut,
   restoreAdminSession,
@@ -29,7 +28,6 @@ function isStudentPath(path: string): boolean {
 export const App: React.FC = () => {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
   const studentMode = isStudentPath(path);
-  const maintenanceMode = path === '/maintenance';
 
   const [boot, setBoot] = useState<Boot>('loading');
   const [adminSession, setAdminSession] = useState<AuthenticatedAdminSession | null>(null);
@@ -42,7 +40,6 @@ export const App: React.FC = () => {
     let cancelled = false;
     const run = async () => {
       try {
-        if (maintenanceMode) return;
         if (studentMode) {
           const result = await restoreStudentSession();
           if (cancelled) return;
@@ -71,7 +68,7 @@ export const App: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [studentMode, maintenanceMode]);
+  }, [studentMode]);
 
   // Session ended elsewhere / expired: drop all local state and cached conversations.
   useEffect(() => {
@@ -93,10 +90,6 @@ export const App: React.FC = () => {
     chatEngine.reset();
     setStudentSession(null);
   };
-
-  if (maintenanceMode) {
-    return <MaintenancePage />;
-  }
 
   if (boot === 'loading') {
     return (
