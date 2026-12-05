@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { SuperAdminLogin, type AuthenticatedAdminSession } from './pages/SuperAdminLogin';
-import { SuperAdminDashboard } from './pages/SuperAdminDashboard';
+import React, { Suspense, useEffect, useState } from 'react';
+import type { AuthenticatedAdminSession } from './pages/SuperAdminLogin';
 import { StudentAuth } from './pages/StudentAuth';
 import { StudentApp } from './pages/StudentApp';
 import {
@@ -13,6 +12,15 @@ import {
 } from './services/authService';
 import { chatEngine } from './services/chatService';
 import { ROUTES } from '@authaly/shared';
+
+// Students never download the administrator screens, which keeps their first load small.
+const SuperAdminLogin = React.lazy(() => import('./pages/SuperAdminLogin').then((m) => ({ default: m.SuperAdminLogin })));
+const SuperAdminDashboard = React.lazy(() => import('./pages/SuperAdminDashboard').then((m) => ({ default: m.SuperAdminDashboard })));
+const waiting = (
+  <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-sm text-[#64748B]" role="status">
+    Loading Authaly…
+  </div>
+);
 
 type Boot = 'loading' | 'ready';
 
@@ -131,9 +139,13 @@ export const App: React.FC = () => {
     return <StudentApp session={studentSession} onSignOut={handleStudentSignOut} />;
   }
 
-  if (!adminSession || adminSession.assurance !== 'aal2') {
-    return <SuperAdminLogin onSuccess={(session) => setAdminSession(session)} />;
-  }
-
-  return <SuperAdminDashboard adminEmail={adminSession.email} onSignOut={handleAdminSignOut} />;
+  return (
+    <Suspense fallback={waiting}>
+      {!adminSession || adminSession.assurance !== 'aal2' ? (
+        <SuperAdminLogin onSuccess={(session) => setAdminSession(session)} />
+      ) : (
+        <SuperAdminDashboard adminEmail={adminSession.email} onSignOut={handleAdminSignOut} />
+      )}
+    </Suspense>
+  );
 };

@@ -1,24 +1,53 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Hand, LogOut, Radio, Volume2, VolumeX } from 'lucide-react';
+import { Hand, LogOut, Mic, MicOff, Radio, Video, Volume2, VolumeX } from 'lucide-react';
+import { joinLive, liveStatus, type ListenState, type Listener, type LiveInfo } from '../../services/liveAudio';
 import { getSupabaseClient } from '../../services/authService';
-import { joinLive, type ListenState } from '../../services/liveAudio';
 import { recordVisit } from '../../services/securityService';
+import { useNetwork } from '../../services/network';
 
 const LABELS: Record<ListenState, string> = {
-  waiting: 'Waiting for your teacher to start…',
-  connecting: 'Connecting to the live class…',
-  live: 'You are listening live',
+  waiting: 'Waiting for the class…',
+  connecting: 'Connecting…',
+  live: 'You are live',
   error: 'Connection problem. Trying again…',
 };
 
 // Stays mounted while hidden, so audio continues when the learner opens another tab.
-export const LiveRoom: React.FC<{ visible: boolean; userId: string }> = ({ visible, userId }) => {
-  const [joined, setJoined] = useState(false);
+export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (live: boolean) => void }> = ({ visible, userId, onLive }) => {
+  const [info, setInfo] = useState<LiveInfo | null>(null);
+  const [join, setJoin] = useState<'audio' | 'video' | null>(null);
   const [state, setState] = useState<ListenState>('waiting');
   const [detail, setDetail] = useState('');
-  const audio = useRef<HTMLAudioElement | null>(null);
   const [handUp, setHandUp] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [micOn, setMicOn] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const player = useRef<HTMLVideoElement | null>(null);
+  const listener = useRef<Listener | null>(null);
+  const micTrack = useRef<MediaStreamTrack | null>(null);
+  const network = useNetwork();
+  const live = Boolean(info?.live);
+  const mayTalk = Boolean(info?.speak);
+
+  useEffect(() => onLive(live), [live, onLive]);
+
+  // Learn whether a class is on, before anyone joins.
+  useEffect(() => {
+    if (join) return undefined;
+    const check = () => void liveStatus().then(setInfo, (e) => console.warn('[authaly:live_status]', e));
+    check();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') check();
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [join]);
+
+  const stopMic = () => {
+    listener.current?.setMic(null);
+    micTrack.current?.stop();
+    micTrack.current = null;
+    setMicOn(false);
+  };
 
   const hand = async (up: boolean | null) => {
     const { client } = getSupabaseClient();
@@ -35,62 +64,132 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string }> = ({ visib
     return () => window.clearInterval(timer);
   }, [handUp]);
 
-  // Attendance counts only once audio is actually connected.
+  // Permission withdrawn: the microphone goes off at once.
+  useEffect(() => {
+    if (!mayTalk) stopMic();
+  }, [mayTalk]);
+
+  // Attendance counts only once the class is actually connected.
   useEffect(() => {
     if (state === 'live') recordVisit(true).catch((e) => console.warn('[authaly:attendance]', e));
   }, [state]);
 
   useEffect(() => {
-    if (!joined) return undefined;
-    const leave = joinLive(
+    if (join && info && !info.live) setJoin(null);
+  }, [info, join]);
+
+  useEffect(() => {
+    if (!join) return undefined;
+    const el = player.current;
+    const current = joinLive(
       userId,
+      join === 'audio',
       (next, why) => {
         setState(next);
         setDetail(why ?? '');
       },
       (stream) => {
-        if (!audio.current) return;
-        audio.current.srcObject = stream;
-        void audio.current.play().catch(() => setDetail('Press play to hear the class.'));
-      }
+        if (!el) return;
+        el.srcObject = stream;
+        void el.play().then(() => setBlocked(false), () => setBlocked(true));
+      },
+      setInfo
     );
+    listener.current = current;
     return () => {
-      leave();
+      stopMic();
+      current.leave();
+      listener.current = null;
+      if (el) el.srcObject = null;
       void hand(false);
-      setMuted(false);
-      if (audio.current) audio.current.srcObject = null;
       setState('waiting');
+      setMuted(false);
+      setBlocked(false);
     };
-  }, [joined, userId]);
+  }, [join, userId]);
+
+  const toggleMic = async () => {
+    if (micOn) return stopMic();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      micTrack.current = stream.getAudioTracks()[0];
+      listener.current?.setMic(micTrack.current);
+      setMicOn(true);
+    } catch {
+      setDetail('Allow the microphone in your browser, then try again.');
+    }
+  };
+
+  const showVideo = join === 'video' && info?.mode === 'video';
+  const key = 'flex flex-col items-center gap-1 rounded-2xl p-3 disabled:opacity-40';
+  const primary = 'flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl font-bold text-white bg-[#0055FF]';
 
   return (
     <div hidden={!visible} className="authaly-chat-bg min-h-0 flex-1 overflow-y-auto p-4">
-      <div className="space-y-4 rounded-3xl bg-white p-6 text-center text-[#0A0D14] shadow-xl">
-        <span className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full text-white ${state === 'live' ? 'animate-pulse bg-red-600' : 'bg-[#0055FF]'}`}>
-          <Radio className="h-9 w-9" />
-        </span>
-        <h2 className="text-lg font-bold">Live class</h2>
-        <p role="status" className="text-sm font-semibold">{joined ? LABELS[state] : 'Tap join to listen.'}</p>
-        {detail && <p className="text-xs text-red-700">{detail}</p>}
-        <audio ref={audio} controls autoPlay muted={muted} className="w-full" hidden={!joined}>
-          <track kind="captions" />
-        </audio>
-        {joined ? (
-          <div className="grid grid-cols-3 gap-2 text-xs font-bold">
-            <button type="button" aria-pressed={handUp} disabled={state !== 'live'} onClick={() => void hand(!handUp)} className={`flex flex-col items-center gap-1 rounded-2xl p-3 disabled:opacity-40 ${handUp ? 'bg-amber-400' : 'bg-[#F1F5F9]'}`}>
-              <Hand className="h-6 w-6" />{handUp ? 'Lower hand' : 'Raise hand'}
-            </button>
-            <button type="button" aria-pressed={muted} onClick={() => setMuted(!muted)} className="flex flex-col items-center gap-1 rounded-2xl bg-[#F1F5F9] p-3">
-              {muted ? <VolumeX className="h-6 w-6" /> : <Volume2 className="h-6 w-6" />}{muted ? 'Sound off' : 'Sound on'}
-            </button>
-            <button type="button" onClick={() => setJoined(false)} className="flex flex-col items-center gap-1 rounded-2xl bg-red-600 p-3 text-white">
-              <LogOut className="h-6 w-6" />Leave
-            </button>
+      <div className="space-y-4 rounded-3xl bg-white p-5 text-center text-[#0A0D14] shadow-xl">
+        {!info ? (
+          <div role="status" aria-label="Checking for a live class" className="space-y-3">
+            <div className="authaly-skeleton mx-auto h-20 w-20 rounded-full" />
+            <div className="authaly-skeleton mx-auto h-4 w-40 rounded" />
+          </div>
+        ) : !live ? (
+          <div className="py-10 text-slate-500">
+            <Radio className="mx-auto mb-3 h-12 w-12 opacity-40" />
+            <p className="font-bold">No live class right now</p>
           </div>
         ) : (
-          <button type="button" className="min-h-[48px] w-full rounded-xl bg-[#0055FF] font-bold text-white" onClick={() => setJoined(true)}>
-            Join live class
-          </button>
+          <>
+            <span className="mx-auto flex w-fit items-center gap-2 rounded-full bg-red-600 px-4 py-1 text-xs font-bold text-white">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> LIVE {info.mode === 'video' ? 'VIDEO' : 'AUDIO'}
+            </span>
+            {join && <p role="status" className="text-sm font-semibold">{LABELS[state]}</p>}
+            {!showVideo && (
+              <span className={`mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#0055FF] text-white ${state === 'live' ? 'animate-pulse' : ''}`}>
+                {info.mode === 'video' && !join ? <Video className="h-10 w-10" /> : <Radio className="h-10 w-10" />}
+              </span>
+            )}
+          </>
+        )}
+        <video ref={player} autoPlay playsInline muted={muted} hidden={!showVideo || !live} className="aspect-[4/3] w-full rounded-2xl bg-black object-cover">
+          <track kind="captions" />
+        </video>
+        {detail && <p role="alert" className="text-xs text-red-700">{detail}</p>}
+
+        {live && !join && (
+          <div className="space-y-2">
+            {info?.mode === 'video' ? (
+              <>
+                <button type="button" className={primary} onClick={() => setJoin('video')}><Video className="h-5 w-5" /> Join with video</button>
+                <button type="button" className="min-h-[48px] w-full rounded-2xl bg-[#F1F5F9] text-sm font-bold" onClick={() => setJoin('audio')}>
+                  Sound only (saves data){network === 'slow' ? ' - best for your network' : ''}
+                </button>
+              </>
+            ) : (
+              <button type="button" className={primary} onClick={() => setJoin('audio')}><Radio className="h-5 w-5" /> Join class</button>
+            )}
+          </div>
+        )}
+
+        {join && (
+          <>
+            {blocked && <button type="button" className={primary} onClick={() => void player.current?.play().then(() => setBlocked(false))}>Tap to hear the class</button>}
+            {mayTalk && (
+              <button type="button" aria-pressed={micOn} disabled={state !== 'live'} onClick={() => void toggleMic()} className={`${primary} ${micOn ? '!bg-emerald-600' : ''} disabled:opacity-40`}>
+                {micOn ? <><Mic className="h-5 w-5" /> You are speaking. Tap to mute</> : <><MicOff className="h-5 w-5" /> Teacher allows you. Tap to speak</>}
+              </button>
+            )}
+            <div className="grid grid-cols-3 gap-2 text-xs font-bold">
+              <button type="button" aria-pressed={handUp} disabled={state !== 'live'} onClick={() => void hand(!handUp)} className={`${key} ${handUp ? 'bg-amber-400' : 'bg-[#F1F5F9]'}`}>
+                <Hand className="h-6 w-6" />{handUp ? 'Lower hand' : 'Raise hand'}
+              </button>
+              <button type="button" aria-pressed={muted} onClick={() => setMuted(!muted)} className={`${key} bg-[#F1F5F9]`}>
+                {muted ? <VolumeX className="h-6 w-6" /> : <Volume2 className="h-6 w-6" />}{muted ? 'Sound off' : 'Sound on'}
+              </button>
+              <button type="button" onClick={() => setJoin(null)} className={`${key} bg-red-600 text-white`}>
+                <LogOut className="h-6 w-6" />Leave
+              </button>
+            </div>
+          </>
         )}
       </div>
     </div>

@@ -8,3 +8,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <App />
   </React.StrictMode>
 );
+
+// A newer release replaced the files an open tab was about to load.
+window.addEventListener('vite:preloadError', () => window.location.reload());

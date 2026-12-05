@@ -264,3 +264,11 @@ body {
   background: linear-gradient(150deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.68));
   box-shadow: inset 0 1px 0 #fff, 0 16px 32px -20px rgba(6, 18, 43, 0.5);
 }
+
+/* Loading placeholders: they stay until the data arrives, however slow the network. */
+@keyframes authaly-sweep { to { background-position: -200% 0; } }
+.authaly-skeleton {
+  background: linear-gradient(100deg, #e2e8f0 40%, #f8fafc 50%, #e2e8f0 60%) 0 0 / 200% 100%;
+  animation: authaly-sweep 1.4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .authaly-skeleton { animation: none; } }

@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { quickReplies } from '../services/quickReplies';
+import { useNetwork } from '../services/network';
 import { getSupabaseClient, type StudentSession } from '../services/authService';
 import {
   ALL_CLIENTS_ID,
@@ -17,7 +19,9 @@ import { ChatAudio } from '../components/ChatAudio';
 import { NotificationBell } from '../components/NotificationBell';
 import { Learning, type LearningTab } from '../components/student/Learning';
 import { LiveRoom } from '../components/student/LiveRoom';
-import { QuranHub } from '../components/student/QuranHub';
+
+
+const QuranHub = React.lazy(() => import('../components/student/QuranHub').then((m) => ({ default: m.QuranHub })));
 
 const TABS = [
   ['home', 'Home', Home],
@@ -79,6 +83,8 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
   const [contentReady, setContentReady] = useState(false);
   const [waitedTooLong, setWaitedTooLong] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [classLive, setClassLive] = useState(false);
+  const speed = useNetwork();
   const onContentReady = useCallback(() => setContentReady(true), []);
 
   useEffect(() => {
@@ -151,6 +157,11 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
   const online = chat.connection === 'online';
   const hasMore = Boolean(chat.hasMoreByThread?.[uid]);
 
+  const latest = thread[thread.length - 1];
+  const suggestions = latest && latest.senderRole !== 'client' && !draft && !replyTo && chat.isChatEnabled
+    ? quickReplies({ text: latest.textContent, voice: latest.messageType === 'voice' }, 'student')
+    : [];
+
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = draft;
@@ -216,7 +227,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
         <div className="flex items-center gap-2">
           <span role="status" className={`flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold ${!network ? 'bg-red-50 text-red-700' : online ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
             {network ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-            {!network ? 'Offline' : online ? 'Connected' : 'Connecting'}
+            {!network ? 'Offline' : !online ? 'Connecting' : speed === 'slow' ? 'Weak network' : 'Connected'}
           </span>
           <NotificationBell onOpen={(target) => setTab(target === 'quran' || target === 'profile' ? target : TABS.find(([id]) => id === target)?.[0] ?? 'home')} />
           <button type="button" aria-label="Profile and settings" onClick={() => setTab('profile')} className="p-1">
@@ -225,13 +236,22 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
         </div>
       </header>
 
+      {classLive && tab !== 'live' && (
+        <button type="button" onClick={() => setTab('live')} className="flex items-center justify-center gap-2 bg-red-600 py-2 text-sm font-bold text-white">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> Teacher is live. Tap to join
+        </button>
+      )}
       <main className="flex-1 flex flex-col max-w-2xl w-full mx-auto min-h-0">
         <Learning tab={learningTab} onReady={onContentReady} />
         {tab === 'profile' && (
           <Profile userId={uid} name={name} email={session.email} onName={setName} onSignOut={() => void onSignOut()} onQuran={() => setTab('quran')} />
         )}
-        {tab === 'quran' && <QuranHub userId={uid} onBack={() => setTab('profile')} />}
-        <LiveRoom visible={tab === 'live'} userId={uid} />
+        {tab === 'quran' && (
+          <Suspense fallback={<div role="status" aria-label="Loading" className="flex-1 p-4"><div className="authaly-skeleton h-64 rounded-3xl" /></div>}>
+            <QuranHub userId={uid} onBack={() => setTab('profile')} />
+          </Suspense>
+        )}
+        <LiveRoom visible={tab === 'live'} userId={uid} onLive={setClassLive} />
         {tab === 'chat' && (
         <>
         <div className="flex items-center gap-3 border-b border-[#E2E8F0] bg-white px-4 py-2">
@@ -316,6 +336,13 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
         </div>
 
         <div className="bg-white px-3 py-2">
+          {suggestions.length > 0 && !chat.isRecordingVoice && !preview && (
+            <div className="mb-2 flex gap-2 overflow-x-auto">
+              {suggestions.map((s) => (
+                <button key={s} type="button" onClick={() => onDraft(s)} className="shrink-0 rounded-full border border-[#0055FF]/30 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#0055FF]">{s}</button>
+              ))}
+            </div>
+          )}
           {replyTo && (
             <div className="mb-2 flex items-center justify-between rounded-xl border-l-4 border-[#0055FF] bg-[#F1F5F9] px-3 py-1.5 text-xs">
               <span className="truncate">{replyTo.messageType === 'voice' ? 'Voice message' : replyTo.textContent}</span>
@@ -382,6 +409,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
           >
             <span className={`relative rounded-2xl px-3 py-1 ${tab === id ? 'authaly-nav-active' : ''}`}>
               <Icon className="h-5 w-5" />
+              {id === 'live' && classLive && <span aria-label="Live now" className="absolute -right-1 -top-1 h-3 w-3 animate-pulse rounded-full border-2 border-white bg-red-600" />}
               {id === 'chat' && unread > 0 && (
                 <span className="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>
               )}

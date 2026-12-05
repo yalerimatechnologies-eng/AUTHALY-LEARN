@@ -3,11 +3,12 @@ import { MessageCircle, Trash2 } from 'lucide-react';
 import { deleteRecitation, listRecitations, sendFeedback, type Recitation } from '../../services/quranService';
 import { getSupabaseClient } from '../../services/authService';
 import { chatEngine } from '../../services/chatService';
+import { RowsSkeleton } from './SkeletonLoader';
 import { QuranReader } from '../QuranPage';
 import { RecitationAudio } from '../RecitationAudio';
 
 export const QuranTeacherView: React.FC<{ onOpenChat: () => void }> = ({ onOpenChat }) => {
-  const [items, setItems] = useState<Recitation[]>([]);
+  const [items, setItems] = useState<Recitation[] | null>(null);
   const [me, setMe] = useState('');
   const [onlyMine, setOnlyMine] = useState(true);
   const [page, setPage] = useState(1);
@@ -25,7 +26,7 @@ export const QuranTeacherView: React.FC<{ onOpenChat: () => void }> = ({ onOpenC
     return () => window.clearInterval(timer);
   }, [load]);
 
-  const shown = onlyMine ? items.filter((r) => r.teacher_id === me) : items;
+  const shown = (items ?? []).filter((r) => !onlyMine || r.teacher_id === me);
   const act = (task: Promise<void>) => {
     setMessage('');
     task.then(load, (e: Error) => setMessage(e.message));
@@ -38,7 +39,8 @@ export const QuranTeacherView: React.FC<{ onOpenChat: () => void }> = ({ onOpenC
           <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} /> Sent to me only
         </label>
         {message && <p role="alert" className="text-sm text-red-700">{message}</p>}
-        {shown.length === 0 && <p className="authaly-glass p-6 text-center text-sm text-slate-500">No recitations yet.</p>}
+        {items === null && !message && <RowsSkeleton rows={3} />}
+        {items !== null && shown.length === 0 && <p className="authaly-glass p-6 text-center text-sm text-slate-500">No recitations yet.</p>}
         {shown.map((r) => (
           <div key={r.id} className="authaly-glass space-y-2 p-4 text-sm">
             <div className="flex items-center justify-between gap-2">

@@ -34,3 +34,17 @@ export const VaultItemSkeleton: React.FC = () => {
     </div>
   );
 };
+
+export const RowsSkeleton: React.FC<{ rows?: number }> = ({ rows = 5 }) => (
+  <div role="status" aria-label="Loading" className="space-y-3 p-3">
+    {Array.from({ length: rows }, (_, i) => (
+      <div key={i} className="flex items-center gap-3">
+        <div className="authaly-skeleton h-10 w-10 shrink-0 rounded-full" />
+        <div className="flex-1 space-y-2">
+          <div className="authaly-skeleton h-3 w-2/3 rounded" />
+          <div className="authaly-skeleton h-3 w-1/3 rounded" />
+        </div>
+      </div>
+    ))}
+  </div>
+);

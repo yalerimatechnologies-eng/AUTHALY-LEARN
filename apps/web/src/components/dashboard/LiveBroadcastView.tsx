@@ -1,175 +1,112 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Radio,
-  Mic,
-  MicOff,
-  Users,
-  ShieldCheck,
-  Gauge,
-  Signal,
-  Sliders,
-} from 'lucide-react';
-import { RaisedHands } from './RaisedHands';
+import React, { useEffect, useRef, useState } from 'react';
+import { Gauge, Mic, MicOff, Radio, Square, Users, Video, VideoOff } from 'lucide-react';
 import { type P2PAudioBroadcastState, p2pAudio } from '../../services/p2pAudioService';
-import { calculateAudioBudget, formatDuration } from '../../services/bandwidthMonitor';
+import { formatDuration } from '../../services/bandwidthMonitor';
+import { useNetwork } from '../../services/network';
+import type { LiveMode } from '../../services/liveAudio';
+import { RaisedHands } from './RaisedHands';
 
 interface LiveBroadcastViewProps {
   audioState: P2PAudioBroadcastState;
-  onToggleBroadcast: () => Promise<void>;
+  onToggleBroadcast: (mode?: LiveMode) => Promise<void>;
 }
 
-export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({
-  audioState,
-  onToggleBroadcast,
-}) => {
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({ audioState, onToggleBroadcast }) => {
+  const [mode, setMode] = useState<LiveMode | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const preview = useRef<HTMLVideoElement | null>(null);
+  const network = useNetwork();
+  const on = audioState.isBroadcasting;
 
   useEffect(() => {
-    if (!audioState.isBroadcasting) {
-      setElapsedSeconds(0);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [audioState.isBroadcasting]);
+    if (!on) return undefined;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [on]);
 
-  // 180 minutes = 3 full hours under 50 MB budget
-  const budget3Hours = calculateAudioBudget(audioState.audioBitrateKbps, 180, 50);
+  useEffect(() => {
+    if (preview.current) preview.current.srcObject = p2pAudio.previewStream();
+  }, [on, audioState.mode]);
+
+  const start = async () => {
+    if (!mode) return;
+    setStarting(true);
+    try {
+      await onToggleBroadcast(mode);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const choice = (value: LiveMode, label: string, note: string, Icon: typeof Mic) => (
+    <button
+      type="button"
+      aria-pressed={mode === value}
+      onClick={() => setMode(value)}
+      className={`flex flex-col items-center gap-2 rounded-3xl border-2 p-6 ${mode === value ? 'border-[#0055FF] bg-blue-50' : 'border-transparent bg-white/70'}`}
+    >
+      <Icon className="h-10 w-10 text-[#0055FF]" />
+      <span className="font-bold">{label}</span>
+      <span className="text-xs text-slate-500">{note}</span>
+    </button>
+  );
+  const key = 'flex flex-col items-center gap-1 rounded-2xl p-3 text-xs font-bold';
+
+  if (!on) {
+    return (
+      <div className="authaly-glass mx-auto max-w-xl space-y-4 p-5">
+        <h2 className="text-center text-lg font-bold">Start a live class</h2>
+        <div className="grid grid-cols-2 gap-3">
+          {choice('audio', 'Audio', 'Uses little data', Mic)}
+          {choice('video', 'Video', 'For small classes', Video)}
+        </div>
+        {network !== 'good' && (
+          <p role="status" className="rounded-xl bg-amber-50 p-3 text-center text-sm text-amber-800">
+            {network === 'offline' ? 'You are offline.' : 'Your network is weak. Audio is the safer choice.'}
+          </p>
+        )}
+        <button type="button" disabled={!mode || starting || network === 'offline'} onClick={() => void start()} className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-red-600 font-bold text-white disabled:opacity-40">
+          <Radio className="h-5 w-5" /> {starting ? 'Starting…' : mode ? 'Go live' : 'Choose audio or video'}
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      {audioState.isBroadcasting && <RaisedHands />}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-6 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-[#F8FAFC] border border-[#E2E8F0] text-[#0A0D14]">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  audioState.isBroadcasting ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
-                }`}
-              />
-              {audioState.isBroadcasting
-                ? 'LIVE CRYSTAL-VOICE STREAM ACTIVE'
-                : 'TRANSMITTER STANDBY'}
-            </div>
-            <h2 className="text-xl font-bold text-[#0A0D14]">
-              P2P Low-Data Crystal Voice Transmitter
-            </h2>
-            <p className="text-sm text-[#64748B] max-w-2xl">
-              Engineered with a 5-stage WebAudio vocal clarity DSP chain (85 Hz rumble filter, 250 Hz de-mud, 3.2 kHz presence boost, 6.5 kHz air shelf, and broadcast compressor) delivering studio-clear speech at{' '}
-              <span className="font-semibold text-[#0A0D14]">
-                {budget3Hours.estimatedMegabytes} MB for 3 full hours
-              </span>{' '}
-              (up to {budget3Hours.maxSupportedHoursForBudget} hours on a single 50 MB data pack).
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {audioState.isBroadcasting && (
-              <button
-                type="button"
-                onClick={() => p2pAudio.toggleMute()}
-                className={`inline-flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-semibold border transition ${
-                  audioState.isMuted
-                    ? 'bg-amber-50 border-amber-300 text-amber-800'
-                    : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#0A0D14] hover:bg-[#F1F5F9]'
-                }`}
-              >
-                {audioState.isMuted ? (
-                  <>
-                    <MicOff className="w-4 h-4" />
-                    Unmute Mic
-                  </>
-                ) : (
-                  <>
-                    <Mic className="w-4 h-4 text-emerald-600" />
-                    Mute Mic
-                  </>
-                )}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => p2pAudio.toggleLowDataMode()}
-              className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-semibold border border-[#E2E8F0] bg-[#F8FAFC] text-[#0A0D14] hover:bg-[#F1F5F9] transition"
-            >
-              <Gauge className="w-4 h-4 text-[#0055FF]" />
-              {audioState.lowDataMode
-                ? '16 kbps Ultra-Saver (20.6 MB / 3h)'
-                : '24 kbps HD Voice (30.9 MB / 3h)'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void onToggleBroadcast()}
-              className={`inline-flex items-center gap-2 px-6 py-3 rounded-xl text-xs font-semibold text-white shadow-sm transition ${
-                audioState.isBroadcasting
-                  ? 'bg-red-600 hover:bg-red-700'
-                  : 'bg-[#06080C] hover:bg-[#1E293B]'
-              }`}
-            >
-              <Radio className="w-4 h-4" />
-              {audioState.isBroadcasting ? 'Stop Live Broadcast' : 'Start Live Broadcast'}
-            </button>
-          </div>
+    <div className="mx-auto max-w-xl space-y-4">
+      <div className="authaly-glass space-y-4 p-4">
+        <div className="flex items-center justify-between text-sm font-bold">
+          <span className="flex items-center gap-2 rounded-full bg-red-600 px-3 py-1 text-xs text-white">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> LIVE
+          </span>
+          <span className="font-mono">{formatDuration(Math.max(0, Math.floor((now - (audioState.startedAt ?? now)) / 1000)))}</span>
+          <span className="flex items-center gap-1"><Users className="h-4 w-4" /> {audioState.activePeerCount}</span>
         </div>
-
-        <div className="mt-6 pt-6 border-t border-[#E2E8F0] grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-            <div className="text-xs text-[#64748B] flex items-center justify-between">
-              <span>Live Session Clock</span>
-              <Signal className="w-4 h-4 text-[#0055FF]" />
-            </div>
-            <div className="text-xl font-bold font-mono text-[#0A0D14] mt-1">
-              {formatDuration(elapsedSeconds)}
-            </div>
-            <div className="text-[11px] text-[#64748B] mt-1">Room: {audioState.roomId}</div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-            <div className="text-xs text-[#64748B] flex items-center justify-between">
-              <span>Connected Listeners</span>
-              <Users className="w-4 h-4 text-[#0055FF]" />
-            </div>
-            <div className="text-xl font-bold text-[#0A0D14] mt-1">
-              {audioState.activePeerCount}
-            </div>
-            <div className="text-[11px] text-[#64748B] mt-1">Students connected now</div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-            <div className="text-xs text-[#64748B] flex items-center justify-between">
-              <span>3-Hour Data Consumption</span>
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="text-xl font-bold text-[#0A0D14] mt-1">
-              {budget3Hours.estimatedMegabytes} MB / 50 MB
-            </div>
-            <div className="text-[11px] text-emerald-700 mt-1">
-              {budget3Hours.remainingMegabytes} MB spared after 3 hours
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-            <div className="text-xs text-[#64748B] flex items-center justify-between">
-              <span>Crystal Voice DSP Level</span>
-              <Sliders className="w-4 h-4 text-[#0055FF]" />
-            </div>
-            <div className="mt-2 h-2.5 w-full bg-[#E2E8F0] rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-[#0055FF] to-[#00C8FF] transition-all duration-100"
-                style={{ width: `${audioState.audioLevel}%` }}
-              />
-            </div>
-            <div className="text-[11px] text-[#64748B] mt-1.5">
-              Noise reduction and voice clarity on
-            </div>
-          </div>
+        {audioState.mode === 'video' && (
+          <video ref={preview} autoPlay muted playsInline className="aspect-[4/3] w-full -scale-x-100 rounded-2xl bg-black object-cover">
+            <track kind="captions" />
+          </video>
+        )}
+        <div className="h-2.5 overflow-hidden rounded-full bg-slate-200" aria-label="Microphone level">
+          <div className="h-full bg-gradient-to-r from-[#0055FF] to-[#00C8FF]" style={{ width: `${audioState.audioLevel}%` }} />
+        </div>
+        <div className="grid grid-cols-4 gap-2">
+          <button type="button" aria-pressed={audioState.isMuted} onClick={() => p2pAudio.toggleMute()} className={`${key} ${audioState.isMuted ? 'bg-amber-400' : 'bg-white'}`}>
+            {audioState.isMuted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}{audioState.isMuted ? 'Muted' : 'Mic on'}
+          </button>
+          <button type="button" disabled={audioState.mode !== 'video'} aria-pressed={audioState.cameraOff} onClick={() => p2pAudio.toggleCamera()} className={`${key} ${audioState.cameraOff ? 'bg-amber-400' : 'bg-white'} disabled:opacity-40`}>
+            {audioState.cameraOff || audioState.mode !== 'video' ? <VideoOff className="h-6 w-6" /> : <Video className="h-6 w-6" />}Camera
+          </button>
+          <button type="button" aria-pressed={audioState.lowDataMode} onClick={() => p2pAudio.toggleLowDataMode()} className={`${key} ${audioState.lowDataMode ? 'bg-emerald-200' : 'bg-white'}`}>
+            <Gauge className="h-6 w-6" />Data saver
+          </button>
+          <button type="button" onClick={() => { if (window.confirm('End the live class?')) void onToggleBroadcast(); }} className={`${key} bg-red-600 text-white`}>
+            <Square className="h-6 w-6" />End
+          </button>
         </div>
       </div>
+      <RaisedHands />
     </div>
   );
 };

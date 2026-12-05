@@ -1,610 +1,263 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  MessageSquare,
-  Send,
-  Mic,
-  Square,
-  Power,
-  Search,
-  ArrowLeft,
-  Info,
-  Users,
-  UserCheck,
-  CheckCircle2,
-  Trash2,
-  ListChecks,
+  ArrowLeft, Check, CheckCheck, Info, ListChecks, Mic, Pause, Play, Power, Search, Send, Trash2, Users, X,
 } from 'lucide-react';
-import { ChatManager } from './ChatManager';
 import {
-  ALL_CLIENTS_ID,
-  ALL_CLIENTS_LABEL,
-  CHAT_ADMIN_ID,
-  type ChatEngineState,
-  chatEngine,
+  ALL_CLIENTS_ID, CHAT_ADMIN_ID, type ChatEngineState, type ChatMessage, chatEngine,
 } from '../../services/chatService';
-import {
-  type ClientProfile,
-  fetchClientDirectory,
-  subscribeToClientDirectory,
-} from '../../services/clientDirectoryService';
-import NetworkBadge from './NetworkBadge';
+import { type ClientProfile, fetchClientDirectory, subscribeToClientDirectory } from '../../services/clientDirectoryService';
+import type { RecordedVoiceNote } from '../../services/voiceNoteService';
+import { quickReplies } from '../../services/quickReplies';
 import ClientProfilePanel from './ClientProfilePanel';
+import { ChatManager } from './ChatManager';
+import { RowsSkeleton } from './SkeletonLoader';
 import { ChatAudio } from '../ChatAudio';
 
+const initials = (name: string) => name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
+const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const preview = (m?: ChatMessage) => (!m ? '' : m.messageType === 'voice' ? 'Voice message' : m.textContent ?? '');
+function dayLabel(iso: string): string {
+  const day = new Date(iso).toDateString();
+  if (day === new Date().toDateString()) return 'Today';
+  if (day === new Date(Date.now() - 86400000).toDateString()) return 'Yesterday';
+  return new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+}
+const round = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-full disabled:opacity-40';
+
 export const ChatView: React.FC = () => {
-  const [clients, setClients] = useState<ClientProfile[]>([]);
-  const [selectedRecipientId, setSelectedRecipientId] = useState<string>(() =>
-    chatEngine.getActiveRecipient()
-  );
-  const [chatMode, setChatMode] = useState<'all' | 'direct'>(() =>
-    chatEngine.getActiveRecipient() === ALL_CLIENTS_ID ? 'all' : 'direct'
-  );
-  const [chatState, setChatState] = useState<ChatEngineState>({
-    isChatEnabled: true,
-    messages: [],
-    typingUsers: {},
-    isRecordingVoice: false,
-  });
-  const [draftText, setDraftText] = useState<string>(() =>
-    chatEngine.getDraft(chatEngine.getActiveRecipient())
-  );
-  const [searchQuery, setSearchQuery] = useState('');
-  const [mobileShowThread, setMobileShowThread] = useState(false);
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const [voicePreview, setVoicePreview] = useState<{
-    note: NonNullable<Awaited<ReturnType<typeof chatEngine.stopVoiceRecordingForPreview>>>;
-    url: string;
-    to: string;
-  } | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (voicePreview) URL.revokeObjectURL(voicePreview.url);
-    };
-  }, [voicePreview]);
-  const [showProfileDrawer, setShowProfileDrawer] = useState(false);
+  const [clients, setClients] = useState<ClientProfile[] | null>(null);
+  const [to, setTo] = useState(() => chatEngine.getActiveRecipient());
+  const [open, setOpen] = useState(() => chatEngine.getActiveRecipient() !== ALL_CLIENTS_ID);
+  const [chat, setChat] = useState<ChatEngineState>({ isChatEnabled: true, messages: [], typingUsers: {}, isRecordingVoice: false });
+  const [draft, setDraft] = useState(() => chatEngine.getDraft(chatEngine.getActiveRecipient()));
+  const [search, setSearch] = useState('');
+  const [seconds, setSeconds] = useState(0);
+  const [take, setTake] = useState<{ note: RecordedVoiceNote; url: string; to: string } | null>(null);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [profile, setProfile] = useState(false);
   const [managing, setManaging] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const recordingFor = useRef('');
+  const end = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    fetchClientDirectory().then(setClients, (e: Error) => console.warn('[authaly:directory]', e.message));
-    const unsubDirectory = subscribeToClientDirectory((list) => {
-      setClients(list);
+    fetchClientDirectory().then(setClients, (e: Error) => {
+      console.warn('[authaly:directory]', e.message);
+      setClients([]);
     });
+    const stopDirectory = subscribeToClientDirectory(setClients);
     void chatEngine.connect();
-    const unsubChat = chatEngine.subscribe((next) => {
-      setChatState(next);
-    });
+    const stopChat = chatEngine.subscribe(setChat);
     return () => {
-      unsubDirectory();
-      unsubChat();
+      stopDirectory();
+      stopChat();
+      chatEngine.cancelVoiceRecording();
     };
   }, []);
 
-  // Load saved draft whenever selected recipient changes
-  useEffect(() => {
-    chatEngine.setActiveRecipient(selectedRecipientId);
-    setDraftText(chatEngine.getDraft(selectedRecipientId));
-    if (selectedRecipientId === ALL_CLIENTS_ID) {
-      setShowProfileDrawer(false);
-    }
-  }, [selectedRecipientId]);
+  useEffect(() => () => { if (take) URL.revokeObjectURL(take.url); }, [take]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [chatState.messages.length, selectedRecipientId]);
+    chatEngine.setActiveRecipient(to);
+    setDraft(chatEngine.getDraft(to));
+    setReplyTo(null);
+    setSelected(null);
+    setProfile(false);
+  }, [to]);
+
+  const conversation = chatEngine.getConversation(to);
 
   useEffect(() => {
-    if (!chatState.isRecordingVoice) {
-      setRecordingSeconds(0);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setRecordingSeconds(chatEngine.getRecordingSeconds());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [chatState.isRecordingVoice]);
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [conversation.length, to, open]);
 
-  const handleSelectAllClients = () => {
-    setChatMode('all');
-    setSelectedRecipientId(ALL_CLIENTS_ID);
-    setMobileShowThread(true);
+  useEffect(() => {
+    setSeconds(0);
+    if (!chat.isRecordingVoice) return undefined;
+    const timer = window.setInterval(() => setSeconds(chatEngine.getRecordingSeconds()), 500);
+    return () => window.clearInterval(timer);
+  }, [chat.isRecordingVoice]);
+
+  const client = clients?.find((c) => c.id === to) ?? null;
+  const name = to === ALL_CLIENTS_ID ? 'All students' : client?.fullName ?? 'Student';
+  const typing = Boolean(chat.typingUsers[to]);
+  const speaking = Boolean(chat.recordingUsers?.[to]);
+  const last = conversation[conversation.length - 1];
+  const suggestions = last && last.senderId !== CHAT_ADMIN_ID && !draft && !replyTo
+    ? quickReplies({ text: last.textContent, voice: last.messageType === 'voice' }, 'teacher')
+    : [];
+
+  const choose = (id: string) => {
+    if (chat.isRecordingVoice) chatEngine.cancelVoiceRecording();
+    setTo(id);
+    setOpen(true);
   };
 
-  const handleSelectDirectMode = () => {
-    setChatMode('direct');
-    if (selectedRecipientId === ALL_CLIENTS_ID && clients.length > 0) {
-      setSelectedRecipientId(clients[0].id);
-    }
+  const write = (value: string) => {
+    setDraft(value);
+    chatEngine.setDraft(to, value);
+    void chatEngine.broadcastTyping(to);
   };
 
-  const handleSelectClient = (clientId: string) => {
-    setChatMode('direct');
-    setSelectedRecipientId(clientId);
-    setMobileShowThread(true);
-  };
-
-  const handleDraftChange = (value: string) => {
-    setDraftText(value);
-    chatEngine.setDraft(selectedRecipientId, value);
-    void chatEngine.broadcastTyping(selectedRecipientId);
-  };
-
-  const handleSendText = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draftText.trim() || !selectedRecipientId) return;
-    const textToSend = draftText;
-    setDraftText('');
-    await chatEngine.sendTextMessage(selectedRecipientId, textToSend);
+    if (!draft.trim()) return;
+    const text = draft;
+    const reply = replyTo?.id;
+    setDraft('');
+    setReplyTo(null);
+    void chatEngine.sendTextMessage(to, text, reply);
   };
 
-  const handleVoiceToggle = async () => {
-    if (!selectedRecipientId) return;
-    if (chatState.isRecordingVoice) {
-      const note = await chatEngine.stopVoiceRecordingForPreview();
-      // The recipient is fixed here, so switching chats cannot misdirect the note.
-      if (note) setVoicePreview({ note, url: URL.createObjectURL(note.blob), to: selectedRecipientId });
-    } else {
-      await chatEngine.startVoiceRecording();
-    }
+  const record = () => {
+    recordingFor.current = to;
+    setTake(null);
+    void chatEngine.startVoiceRecording();
   };
 
-  const selectedClient =
-    selectedRecipientId !== ALL_CLIENTS_ID
-      ? clients.find((c) => c.id === selectedRecipientId) ?? null
-      : null;
-
-  const conversation = selectedRecipientId ? chatEngine.getConversation(selectedRecipientId) : [];
-
-  const filteredClients = clients.filter(
-    (c) =>
-      c.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      c.email.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const getLastMessagePreview = (targetId: string): string => {
-    const msgs = chatEngine.getConversation(targetId);
-    if (msgs.length === 0) return 'No messages yet';
-    const last = msgs[msgs.length - 1];
-    if (last.messageType === 'voice') return 'Voice message';
-    return last.textContent ?? '';
+  const finish = async () => {
+    const note = await chatEngine.stopVoiceRecordingForPreview();
+    if (note) setTake({ note, url: URL.createObjectURL(note.blob), to: recordingFor.current });
   };
+
+  const sendTake = () => {
+    if (!take) return;
+    const { note, to: recipient } = take;
+    setTake(null);
+    void chatEngine.sendVoiceNote(recipient, note);
+  };
+
+  const rows = [
+    { id: ALL_CLIENTS_ID, fullName: 'All students', email: '', isOnline: false },
+    ...(clients ?? []).filter((c) => `${c.fullName} ${c.email}`.toLowerCase().includes(search.toLowerCase())),
+  ];
 
   return (
-    <div className="flex flex-col space-y-4 w-full min-w-0">
-      {chatState.lastError && (
-        <div role="alert" className="rounded-xl bg-red-50 text-red-800 text-sm px-3 py-2">
-          {chatState.lastError}
+    <div className="flex w-full min-w-0 flex-col gap-3">
+      {chat.lastError && (
+        <div role="alert" className="flex items-center justify-between rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
+          {chat.lastError}
+          <button type="button" aria-label="Dismiss" onClick={() => chatEngine.clearError()}><X className="h-4 w-4" /></button>
         </div>
       )}
-      <button type="button" onClick={() => setManaging(!managing)} className="inline-flex items-center gap-2 self-end rounded-xl bg-white px-4 py-2 text-xs font-bold shadow-sm">
-        <ListChecks className="h-4 w-4 text-[#0055FF]" /> Manage chats
-      </button>
-      {managing && <ChatManager clients={clients} onClose={() => setManaging(false)} />}
-      {/* Top Mode Selection Bar: Chat with All Clients OR Select Individual Client */}
-      <div className="bg-white rounded-2xl border border-[#E2E8F0] p-3 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold text-[#0A0D14] truncate">
-            Live Chat Routing Mode
-          </h2>
-          <p className="text-xs text-[#64748B] truncate">
-            Choose to broadcast to all clients simultaneously or converse 1-on-1 with a specific client
-          </p>
-        </div>
+      {managing && <ChatManager clients={clients ?? []} onClose={() => setManaging(false)} />}
 
-        <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleSelectAllClients}
-            className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
-              selectedRecipientId === ALL_CLIENTS_ID
-                ? 'bg-[#06080C] text-white shadow-sm'
-                : 'bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0] hover:bg-[#F1F5F9]'
-            }`}
-          >
-            <Users className="w-4 h-4 text-[#00C8FF] shrink-0" />
-            <span className="truncate">Chat with All Clients</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSelectDirectMode}
-            className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
-              chatMode === 'direct' && selectedRecipientId !== ALL_CLIENTS_ID
-                ? 'bg-[#06080C] text-white shadow-sm'
-                : 'bg-[#F8FAFC] text-[#475569] border border-[#E2E8F0] hover:bg-[#F1F5F9]'
-            }`}
-          >
-            <UserCheck className="w-4 h-4 text-[#0055FF] shrink-0" />
-            <span className="truncate">Select Client to Chat</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Main Responsive Non-Overlapping Chat Workspace */}
-      <div className="relative bg-white rounded-2xl border border-[#E2E8F0] shadow-sm overflow-hidden flex flex-col lg:grid lg:grid-cols-12 h-[calc(100dvh-14.5rem)] min-h-[500px] max-h-[780px] w-full min-w-0">
-        {/* Left Roster Column */}
-        <div
-          className={`lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#E2E8F0] flex flex-col h-full min-h-0 min-w-0 ${
-            mobileShowThread ? 'hidden lg:flex' : 'flex'
-          }`}
-        >
-          <div className="p-4 border-b border-[#E2E8F0] space-y-3 shrink-0">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-[#0A0D14] truncate">
-                  Channels & Client Roster
-                </h3>
-                <p className="text-[11px] text-[#64748B] truncate">
-                  Drafts & messages auto-saved
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void chatEngine.toggleChatEnabled()}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition shrink-0 ${
-                  chatState.isChatEnabled
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-red-50 text-red-700 border border-red-200'
-                }`}
-              >
-                <Power className="w-3.5 h-3.5" />
-                {chatState.isChatEnabled ? 'Chat ON' : 'Chat OFF'}
-              </button>
+      <div className="relative flex h-[calc(100dvh-12rem)] min-h-[480px] overflow-hidden rounded-3xl bg-white shadow-lg">
+        <aside className={`min-h-0 w-full flex-col border-r border-[#E2E8F0] lg:flex lg:w-80 ${open ? 'hidden' : 'flex'}`}>
+          <div className="flex items-center gap-2 p-3">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input aria-label="Search students" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search" className="w-full rounded-full bg-[#F1F5F9] py-2.5 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#0055FF]" />
             </div>
-
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search client name or email..."
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#0A0D14] focus:outline-none focus:border-[#0055FF]"
-              />
-            </div>
+            <button type="button" aria-label="Manage chats" onClick={() => setManaging(!managing)} className="rounded-full bg-[#F1F5F9] p-2.5"><ListChecks className="h-5 w-5 text-[#0055FF]" /></button>
+            <button type="button" aria-label={chat.isChatEnabled ? 'Chat is on. Turn off' : 'Chat is off. Turn on'} onClick={() => void chatEngine.toggleChatEnabled()} className={`rounded-full p-2.5 ${chat.isChatEnabled ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}><Power className="h-5 w-5" /></button>
           </div>
-
-          <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-[#E2E8F0] min-h-0">
-            {/* Pinned Global Broadcast Channel: Chat with All Clients */}
-            <button
-              type="button"
-              onClick={handleSelectAllClients}
-              className={`w-full text-left p-4 transition flex items-start justify-between gap-3 ${
-                selectedRecipientId === ALL_CLIENTS_ID
-                  ? 'bg-[#F0F7FF] border-l-4 border-l-[#0055FF]'
-                  : 'hover:bg-[#F8FAFC]'
-              }`}
-            >
-              <div className="flex items-start gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#06080C] text-[#00C8FF] flex items-center justify-center shrink-0">
-                  <Users className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-[#0A0D14] truncate">
-                    {ALL_CLIENTS_LABEL}
-                  </div>
-                  <div className="text-xs text-[#64748B] truncate mt-0.5">
-                    {getLastMessagePreview(ALL_CLIENTS_ID)}
-                  </div>
-                  {chatEngine.getDraft(ALL_CLIENTS_ID) && (
-                    <span className="inline-block mt-1 text-[10px] font-semibold text-[#0055FF] bg-blue-50 px-2 py-0.5 rounded-md">
-                      Draft saved
-                    </span>
-                  )}
-                </div>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#06080C] text-white shrink-0">
-                ALL
-              </span>
-            </button>
-
-            {/* Individual Registered Clients */}
-            {filteredClients.map((client) => {
-              const isSelected = client.id === selectedRecipientId;
-              const isTyping = Boolean(chatState.typingUsers[client.id]);
-              const hasDraft = Boolean(chatEngine.getDraft(client.id));
-
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {clients === null ? <RowsSkeleton /> : rows.map((c) => {
+              const unread = chat.unreadByThread?.[c.id] ?? 0;
               return (
-                <button
-                  key={client.id}
-                  type="button"
-                  onClick={() => handleSelectClient(client.id)}
-                  className={`w-full text-left p-4 transition flex items-start justify-between gap-3 ${
-                    isSelected
-                      ? 'bg-[#F0F7FF] border-l-4 border-l-[#0055FF]'
-                      : 'hover:bg-[#F8FAFC]'
-                  }`}
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div className="relative w-10 h-10 rounded-full bg-[#06080C] text-white flex items-center justify-center font-bold text-xs shrink-0">
-                      {client.fullName
-                        .split(' ')
-                        .map((n) => n[0])
-                        .join('')
-                        .slice(0, 2)}
-                      <span
-                        className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
-                          client.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
-                        }`}
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[#0A0D14] truncate">
-                        {client.fullName}
-                      </div>
-                      <div className="text-xs text-[#64748B] truncate mt-0.5">
-                        {isTyping ? (
-                          <span className="text-[#0055FF] font-medium">Typing...</span>
-                        ) : (
-                          getLastMessagePreview(client.id)
-                        )}
-                      </div>
-                      {hasDraft && (
-                        <span className="inline-block mt-1 text-[10px] font-semibold text-[#0055FF] bg-blue-50 px-2 py-0.5 rounded-md">
-                          Draft saved
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="shrink-0">
-                    <NetworkBadge quality={client.networkQuality} />
-                  </div>
+                <button key={c.id} type="button" onClick={() => choose(c.id)} className={`flex w-full items-center gap-3 px-3 py-3 text-left ${c.id === to ? 'bg-blue-50' : 'hover:bg-[#F8FAFC]'}`}>
+                  <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0055FF] to-[#06122b] text-xs font-bold text-white">
+                    {c.id === ALL_CLIENTS_ID ? <Users className="h-5 w-5" /> : initials(c.fullName)}
+                    {c.isOnline && <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold">{c.fullName}</span>
+                    <span className="block truncate text-xs text-slate-500">{chat.typingUsers[c.id] ? 'typing…' : preview(chatEngine.getConversation(c.id).slice(-1)[0])}</span>
+                  </span>
+                  {unread > 0 && <span className="rounded-full bg-[#0055FF] px-2 py-0.5 text-[10px] font-bold text-white">{unread}</span>}
                 </button>
               );
             })}
+          </div>
+        </aside>
 
-            {filteredClients.length === 0 && (
-              <div className="p-6 text-center text-xs text-[#64748B]">
-                No individual clients registered yet. Use{' '}
-                <span className="font-semibold text-[#0A0D14]">All Clients (Global Broadcast)</span>{' '}
-                above, or wait for clients to join.
+        <section className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${open ? 'flex' : 'hidden'}`}>
+          <header className="flex items-center gap-3 border-b border-[#E2E8F0] px-3 py-2">
+            <button type="button" aria-label="Back" onClick={() => setOpen(false)} className="lg:hidden"><ArrowLeft className="h-5 w-5" /></button>
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-sm font-bold">{name}</h2>
+              {(typing || speaking) && <p role="status" className="text-xs text-[#0055FF]">{speaking ? 'recording audio…' : 'typing…'}</p>}
+            </div>
+            {client && <button type="button" aria-label="Student details" onClick={() => setProfile(!profile)} className="p-2"><Info className="h-5 w-5" /></button>}
+          </header>
+
+          <div className="authaly-chat-bg min-h-0 flex-1 overflow-y-auto px-3 py-3" aria-live="polite">
+            {conversation.length === 0 && (chat.connection === 'connecting' ? <RowsSkeleton rows={4} /> : <p className="py-16 text-center text-sm text-white/80">No messages yet</p>)}
+            {conversation.map((m, i) => {
+              const mine = m.senderId === CHAT_ADMIN_ID;
+              const quoted = m.replyToId ? chat.messages.find((x) => x.id === m.replyToId) : undefined;
+              const newDay = i === 0 || new Date(conversation[i - 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString();
+              return (
+                <React.Fragment key={m.id}>
+                  {newDay && <p className="mx-auto my-3 w-fit rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white">{dayLabel(m.createdAt)}</p>}
+                  <div className={`mb-1.5 flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                    <div onClick={() => setSelected(selected === m.id ? null : m.id)} className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${mine ? 'rounded-br-md bg-gradient-to-br from-[#1f6bff] to-[#0048d9] text-white' : 'rounded-bl-md bg-white text-[#0A0D14]'}`}>
+                      {quoted && <div className="mb-1 truncate rounded-lg border-l-2 border-[#00C8FF] bg-black/10 px-2 py-1 text-xs">{preview(quoted)}</div>}
+                      {m.messageType === 'voice' ? <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} /> : <p className="whitespace-pre-wrap text-[15px] leading-snug">{m.textContent}</p>}
+                      <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] opacity-70">
+                        <span>{time(m.createdAt)}</span>
+                        {mine && m.status === 'sending' && <span aria-label="Sending">…</span>}
+                        {mine && m.status === 'sent' && (m.readAt ? <CheckCheck className="h-3.5 w-3.5" aria-label="Seen" /> : <Check className="h-3.5 w-3.5" aria-label="Sent" />)}
+                      </div>
+                    </div>
+                    {m.status === 'failed' && <button type="button" onClick={() => void chatEngine.retryMessage(m.id)} className="mt-1 text-xs font-bold text-red-300">Not sent. Tap to retry</button>}
+                    {selected === m.id && m.status === 'sent' && (
+                      <div className="mt-1 flex gap-1 rounded-full bg-white p-1 text-xs font-semibold shadow-lg">
+                        <button type="button" className="rounded-full px-3 py-1" onClick={() => { setReplyTo(m); setSelected(null); }}>Reply</button>
+                        {m.textContent && <button type="button" className="rounded-full px-3 py-1" onClick={() => { void navigator.clipboard.writeText(m.textContent ?? ''); setSelected(null); }}>Copy</button>}
+                        <button type="button" className="rounded-full px-3 py-1 text-red-600" onClick={() => { if (window.confirm('Delete this message for everyone? This cannot be undone.')) void chatEngine.deleteMessages([m.id]); }}>Delete</button>
+                      </div>
+                    )}
+                  </div>
+                </React.Fragment>
+              );
+            })}
+            <div ref={end} />
+          </div>
+
+          <div className="bg-white px-3 py-2">
+            {suggestions.length > 0 && !chat.isRecordingVoice && !take && (
+              <div className="mb-2 flex gap-2 overflow-x-auto">
+                {suggestions.map((s) => <button key={s} type="button" onClick={() => write(s)} className="shrink-0 rounded-full border border-[#0055FF]/30 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#0055FF]">{s}</button>)}
               </div>
             )}
-          </div>
-        </div>
-
-        {/* Right Conversation Column */}
-        <div
-          className={`lg:col-span-8 flex flex-col h-full min-h-0 min-w-0 bg-[#F8FAFC] ${
-            mobileShowThread ? 'flex' : 'hidden lg:flex'
-          }`}
-        >
-          {/* Sticky Non-Overlapping Conversation Header */}
-          <div className="px-4 py-3 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0 min-w-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileShowThread(false)}
-                className="lg:hidden p-2 rounded-xl border border-[#E2E8F0] text-[#0A0D14] shrink-0"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-
-              {selectedRecipientId === ALL_CLIENTS_ID ? (
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-[#06080C] text-[#00C8FF] flex items-center justify-center shrink-0">
-                    <Users className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-[#0A0D14] truncate">
-                      {ALL_CLIENTS_LABEL}
-                    </div>
-                    <div className="text-xs text-[#64748B] truncate">
-                      Every message & voice note here is delivered to all clients
-                    </div>
-                  </div>
-                </div>
-              ) : selectedClient ? (
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-[#06080C] text-white flex items-center justify-center font-bold text-xs shrink-0">
-                    {selectedClient.fullName
-                      .split(' ')
-                      .map((n) => n[0])
-                      .join('')
-                      .slice(0, 2)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-[#0A0D14] truncate">
-                      {selectedClient.fullName}
-                    </div>
-                    <div className="text-xs text-[#64748B] truncate">
-                      {selectedClient.email} · {selectedClient.listeningMinutes}m audio
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-sm font-semibold text-[#64748B] truncate">
-                  Select a client from the roster or switch to All Clients
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Persistent Sync
-              </span>
-
-              {selectedClient && (
-                <>
-                  <div className="hidden md:block">
-                    <NetworkBadge quality={selectedClient.networkQuality} />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowProfileDrawer((prev) => !prev)}
-                    className={`p-2 rounded-xl border transition ${
-                      showProfileDrawer
-                        ? 'bg-[#06080C] text-white border-[#06080C]'
-                        : 'bg-[#F8FAFC] text-[#0A0D14] border-[#E2E8F0] hover:bg-[#F1F5F9]'
-                    }`}
-                    title="Inspect Client Profile"
-                  >
-                    <Info className="w-4 h-4" />
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Scrollable Message Stream */}
-          <div className="authaly-chat-bg flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 min-h-0">
-            {conversation.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center text-[#64748B] px-4">
-                <MessageSquare className="w-8 h-8 text-[#94A3B8] mb-2" />
-                <p className="text-sm font-semibold text-white">
-                  {selectedRecipientId === ALL_CLIENTS_ID
-                    ? 'Message all students'
-                    : selectedClient
-                    ? selectedClient.fullName
-                    : 'Choose a student'}
-                </p>
+            {replyTo && (
+              <div className="mb-2 flex items-center justify-between rounded-xl border-l-4 border-[#0055FF] bg-[#F1F5F9] px-3 py-1.5 text-xs">
+                <span className="truncate">{preview(replyTo)}</span>
+                <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)}><X className="h-4 w-4" /></button>
+              </div>
+            )}
+            {chat.isRecordingVoice ? (
+              <div className="flex items-center gap-2">
+                <button type="button" aria-label="Cancel recording" className={`${round} text-red-600`} onClick={() => chatEngine.cancelVoiceRecording()}><Trash2 className="h-5 w-5" /></button>
+                <span role="status" className="flex-1 text-center text-sm font-bold text-red-600">{chat.isRecordingPaused ? 'Paused' : '●'} {clock(seconds)}</span>
+                <button type="button" aria-label={chat.isRecordingPaused ? 'Resume recording' : 'Pause recording'} className={`${round} bg-[#F1F5F9]`} onClick={() => (chat.isRecordingPaused ? chatEngine.resumeVoiceRecording() : chatEngine.pauseVoiceRecording())}>
+                  {chat.isRecordingPaused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
+                </button>
+                <button type="button" aria-label="Finish recording" className={`${round} bg-[#0055FF] text-white`} onClick={() => void finish()}><Check className="h-5 w-5" /></button>
+              </div>
+            ) : take && take.to === to ? (
+              <div className="flex items-center gap-2">
+                <button type="button" aria-label="Delete recording" className={`${round} text-red-600`} onClick={() => setTake(null)}><Trash2 className="h-5 w-5" /></button>
+                <audio controls src={take.url} className="h-11 min-w-0 flex-1"><track kind="captions" /></audio>
+                <button type="button" aria-label="Send voice message" className={`${round} bg-[#0055FF] text-white`} onClick={sendTake}><Send className="h-5 w-5" /></button>
               </div>
             ) : (
-              conversation.map((msg) => {
-                const isAdmin = msg.senderId === CHAT_ADMIN_ID;
-                return (
-                  <div
-                    key={msg.id}
-                    className={`flex ${isAdmin ? 'justify-end' : 'justify-start'} w-full`}
-                  >
-                    <div
-                      className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 shadow-sm break-words ${
-                        isAdmin
-                          ? 'bg-[#0055FF] text-white rounded-br-sm'
-                          : 'bg-white text-[#0A0D14] border border-[#E2E8F0] rounded-bl-sm'
-                      }`}
-                    >
-                      <div className="text-[10px] font-semibold uppercase tracking-wider opacity-70 mb-1">
-                        {msg.senderName}
-                      </div>
-                      {msg.messageType === 'voice' ? (
-                        <ChatAudio url={msg.audioUrl} seconds={msg.durationSeconds} />
-                      ) : (
-                        <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
-                          {msg.textContent}
-                        </p>
-                      )}
-                      <div
-                        className={`text-[10px] mt-1.5 flex items-center justify-end gap-2 ${
-                          isAdmin ? 'text-slate-200' : 'text-[#94A3B8]'
-                        }`}
-                      >
-                        {msg.status === 'sent' && (
-                          <button
-                            type="button"
-                            aria-label="Delete message"
-                            onClick={() => { if (window.confirm('Permanently delete this message for everyone?')) void chatEngine.deleteMessages([msg.id]); }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                        {new Date(msg.createdAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
+              <form onSubmit={submit} className="flex items-end gap-2">
+                <textarea value={draft} onChange={(e) => write(e.target.value)} rows={1} maxLength={4000} placeholder="Message" aria-label="Message" className="max-h-32 min-h-[48px] min-w-0 flex-1 resize-none rounded-3xl bg-[#F1F5F9] px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-[#0055FF]" />
+                {draft.trim() ? (
+                  <button type="submit" aria-label="Send" className={`${round} bg-[#0055FF] text-white`}><Send className="h-5 w-5" /></button>
+                ) : (
+                  <button type="button" aria-label="Record voice message" className={`${round} bg-[#0055FF] text-white`} onClick={record}><Mic className="h-5 w-5" /></button>
+                )}
+              </form>
             )}
-            <div ref={messagesEndRef} />
           </div>
+        </section>
 
-          {chatState.isRecordingVoice && (
-            <div className="flex items-center justify-end gap-2 border-t border-[#E2E8F0] bg-white px-3 pt-2 text-xs font-semibold">
-              <span className="mr-auto text-red-600" role="status">{chatState.isRecordingPaused ? 'Paused' : 'Recording'}</span>
-              <button type="button" className="rounded-lg border px-3 py-2" onClick={() => (chatState.isRecordingPaused ? chatEngine.resumeVoiceRecording() : chatEngine.pauseVoiceRecording())}>
-                {chatState.isRecordingPaused ? 'Resume' : 'Pause'}
-              </button>
-              <button type="button" className="rounded-lg border px-3 py-2 text-red-600" onClick={() => chatEngine.cancelVoiceRecording()}>Discard</button>
-            </div>
-          )}
-          {voicePreview && (
-            <div className="space-y-2 border-t border-[#E2E8F0] bg-white p-3 text-xs font-semibold">
-              <p>Review before sending{voicePreview.to !== selectedRecipientId ? ' (for the chat where you recorded it)' : ''}</p>
-              <audio controls src={voicePreview.url} className="h-10 w-full">
-                <track kind="captions" />
-              </audio>
-              <div className="flex justify-end gap-2">
-                <button type="button" className="rounded-lg border px-3 py-2 text-red-600" onClick={() => setVoicePreview(null)}>Delete</button>
-                <button
-                  type="button"
-                  className="rounded-lg bg-[#0055FF] px-3 py-2 text-white"
-                  onClick={() => {
-                    const { note, to } = voicePreview;
-                    setVoicePreview(null);
-                    void chatEngine.sendVoiceNote(to, note);
-                  }}
-                >
-                  Send voice message
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Sticky Bottom Composer — Never Overlaps */}
-          <form
-            onSubmit={(e) => void handleSendText(e)}
-            className="p-3 bg-white border-t border-[#E2E8F0] flex items-center gap-2 shrink-0 min-w-0"
-          >
-            <button
-              type="button"
-              onClick={() => void handleVoiceToggle()}
-              className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition shrink-0 ${
-                chatState.isRecordingVoice
-                  ? 'bg-red-600 text-white animate-pulse'
-                  : 'bg-[#F8FAFC] text-[#0A0D14] border border-[#E2E8F0] hover:bg-[#F1F5F9]'
-              }`}
-              title="Record voice message"
-            >
-              {chatState.isRecordingVoice ? (
-                <>
-                  <Square className="w-4 h-4" />
-                  <span>Review ({recordingSeconds}s)</span>
-                </>
-              ) : (
-                <>
-                  <Mic className="w-4 h-4 text-[#0055FF]" />
-                  <span className="hidden sm:inline">Voice</span>
-                </>
-              )}
-            </button>
-
-            <input
-              type="text"
-              value={draftText}
-              onChange={(e) => handleDraftChange(e.target.value)}
-              placeholder={
-                selectedRecipientId === ALL_CLIENTS_ID
-                  ? 'Type message to ALL clients (auto-saved if you exit)...'
-                  : selectedClient
-                  ? `Message ${selectedClient.fullName} (auto-saved if you exit)...`
-                  : 'Type a message (auto-saved)...'
-              }
-              className="flex-1 min-w-0 px-3.5 py-2.5 text-sm rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#0A0D14] focus:outline-none focus:border-[#0055FF]"
-            />
-
-            <button
-              type="submit"
-              disabled={!draftText.trim()}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#06080C] text-white hover:bg-[#1E293B] disabled:opacity-40 transition shrink-0"
-            >
-              <Send className="w-4 h-4" />
-              <span className="hidden sm:inline">Send</span>
-            </button>
-          </form>
-        </div>
-
-        {/* Slide-Over Client Profile Inspector */}
-        {showProfileDrawer && selectedClient && (
-          <ClientProfilePanel
-            client={selectedClient}
-            onClose={() => setShowProfileDrawer(false)}
-          />
-        )}
+        {profile && client && <ClientProfilePanel client={client} onClose={() => setProfile(false)} />}
       </div>
     </div>
   );

@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { BookOpen, LayoutDashboard, LogOut, Menu, MessageCircle, Radio, UserCircle, Users } from 'lucide-react';
+import { useNetwork } from '../services/network';
+import { RowsSkeleton } from '../components/dashboard/SkeletonLoader';
+import type { LiveMode } from '../services/liveAudio';
 import { QuranTeacherView } from '../components/dashboard/QuranTeacherView';
 import { NotificationBell } from '../components/NotificationBell';
 import { NavigationDrawer, type DashboardView } from '../components/dashboard/NavigationDrawer';
 import { AdminOverviewHub } from '../components/dashboard/AdminOverviewHub';
 import { LiveBroadcastView } from '../components/dashboard/LiveBroadcastView';
-import { PeerMeshView } from '../components/dashboard/PeerMeshView';
 import { VaultMaterialsView } from '../components/dashboard/VaultMaterialsView';
 import { QuizManagementView } from '../components/dashboard/QuizManagementView';
 import { AnnouncementsView } from '../components/dashboard/AnnouncementsView';
@@ -93,14 +95,15 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
     };
   }, []);
 
-  const handleToggleBroadcast = async () => {
+  const network = useNetwork();
+  const handleToggleBroadcast = async (mode?: LiveMode) => {
     if (audioState.isBroadcasting) {
       p2pAudio.stopBroadcast();
     } else {
       try {
-        await p2pAudio.startBroadcast();
+        await p2pAudio.startBroadcast(mode);
       } catch {
-        alert('Microphone permission is required to initiate live P2P broadcasting.');
+        alert('Allow the microphone (and the camera for video), then try again.');
       }
     }
   };
@@ -137,20 +140,11 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             </button>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-charcoal-900">
-                {currentView === 'overview' && 'Mission Control Overview'}
-                {currentView === 'live_audio' && 'Live Audio Transmitter'}
-                {currentView === 'vault_materials' && 'Material Vault Distribution'}
-                {currentView === 'quizzes' && 'Assessments & Quizzes'}
-                {currentView === 'announcements' && 'Broadcast Announcements'}
-                {currentView === 'chat' && 'Live Chat Center'}
-                {currentView === 'clients' && 'Client Enrollment Directory'}
-                {currentView === 'peers' && 'Peer Mesh Directory'}
-                {currentView === 'settings' && 'Platform Governance & Policies'}
-                {currentView === 'quran' && 'Quran Hub'}
+                {{ overview: 'Home', live_audio: 'Live class', vault_materials: 'Materials', quizzes: 'Quizzes', announcements: 'Announcements', chat: 'Chat', clients: 'Students', peers: 'Home', settings: 'Settings', quran: 'Quran Hub' }[currentView]}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                {navigator.onLine ? 'Online' : 'Offline'}
+                {network === 'offline' ? 'Offline' : network === 'slow' ? 'Weak network' : 'Online'}
               </span>
             </div>
           </div>
@@ -183,10 +177,10 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           {currentView === 'overview' && (
             <AdminOverviewHub
               audioState={audioState}
-              onToggleBroadcast={handleToggleBroadcast}
               onSelectView={setCurrentView}
-              materials={materials}
-              announcements={announcements}
+              isLoading={isLoadingMaterials}
+              materialsCount={materials.length}
+              announcementsCount={announcements.length}
               quizzesCount={quizzes.length}
             />
           )}
@@ -213,22 +207,16 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             />
           )}
 
-          {currentView === 'quizzes' && (
+          {isLoadingMaterials && (currentView === 'quizzes' || currentView === 'announcements') && <RowsSkeleton />}
+
+          {!isLoadingMaterials && currentView === 'quizzes' && (
             <QuizManagementView quizzes={quizzes} onQuizzesUpdated={setQuizzes} />
           )}
 
-          {currentView === 'announcements' && (
+          {!isLoadingMaterials && currentView === 'announcements' && (
             <AnnouncementsView
               announcements={announcements}
               onAnnouncementsUpdated={setAnnouncements}
-            />
-          )}
-
-          {currentView === 'peers' && (
-            <PeerMeshView
-              activePeerCount={audioState.activePeerCount}
-              audioBitrateKbps={audioState.audioBitrateKbps}
-              roomId={audioState.roomId}
             />
           )}
 

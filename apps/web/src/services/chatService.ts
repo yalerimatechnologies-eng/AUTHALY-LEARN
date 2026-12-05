@@ -1,4 +1,5 @@
 import { getSupabaseClient } from './authService';
+import { networkLevel } from './network';
 import { voiceNoteRecorder, describeMicError, type RecordedVoiceNote } from './voiceNoteService';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 
@@ -568,6 +569,8 @@ class ChatService {
     await this.connect();
     const me = this.identity;
     if (!me || me.isAdmin) return;
+    // On a weak network open with the newest messages; older ones stay one tap away.
+    if (networkLevel() === 'slow') return;
     for (let page = 0; page < 40 && this.state.hasMoreByThread?.[me.uid]; page += 1) {
       const before = this.state.messages.length;
       await this.loadOlder(me.uid);

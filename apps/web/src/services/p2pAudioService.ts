@@ -1,3 +1,4 @@
+import { networkLevel } from './network';
 import { startHost } from './liveAudio';
 import { recordBroadcastSession } from './broadcastHistoryService';
 import { recordAuditEvent } from './auditService';
@@ -8,6 +9,9 @@ export interface P2PAudioBroadcastState {
   activePeerCount: number;
   audioBitrateKbps: number;
   lowDataMode: boolean;
+  mode?: 'audio' | 'video';
+  cameraOff?: boolean;
+  startedAt?: number;
   audioLevel: number;
   roomId: string;
   voiceClarityDsp?: boolean;
@@ -23,10 +27,13 @@ class P2PAudioService {
     audioBitrateKbps: 24, // 24 kbps Opus, about 31 MB for 3 hours
     lowDataMode: false,
     audioLevel: 0,
+    mode: 'audio',
+    cameraOff: false,
     roomId: 'authaly-live-hub-main',
     voiceClarityDsp: true,
   };
 
+  private cameraStream: MediaStream | null = null;
   private listeners: Set<StateListener> = new Set();
   private mediaStream: MediaStream | null = null;
   private processedStream: MediaStream | null = null;
@@ -50,8 +57,29 @@ class P2PAudioService {
     this.listeners.forEach((listener) => listener(snapshot));
   }
 
-  public async startBroadcast(): Promise<void> {
+  public previewStream(): MediaStream | null {
+    return this.cameraStream;
+  }
+
+  public toggleCamera(): void {
+    if (!this.cameraStream) return;
+    this.state.cameraOff = !this.state.cameraOff;
+    this.cameraStream.getVideoTracks().forEach((t) => { t.enabled = !this.state.cameraOff; });
+    this.notify();
+  }
+
+  public async startBroadcast(mode: 'audio' | 'video' = 'audio'): Promise<void> {
     if (this.state.isBroadcasting) return;
+    if (networkLevel() === 'slow') {
+      this.state.lowDataMode = true;
+      this.state.audioBitrateKbps = 16;
+    }
+    // Small picture: each student receives a separate copy from this phone.
+    this.cameraStream = mode === 'video'
+      ? await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15 }, facingMode: 'user' } })
+      : null;
+    this.state.mode = mode;
+    this.state.cameraOff = false;
 
     // 24 kHz Super-Wideband speech capture with hardware echo/noise cancellation
     const rawStream = await navigator.mediaDevices.getUserMedia({
@@ -64,6 +92,10 @@ class P2PAudioService {
         ...({ voiceIsolation: true } as MediaTrackConstraints),
       },
       video: false,
+    }).catch((e: unknown) => {
+      this.cameraStream?.getTracks().forEach((t) => t.stop());
+      this.cameraStream = null;
+      throw e;
     });
 
     this.mediaStream = rawStream;
@@ -149,6 +181,7 @@ class P2PAudioService {
       this.peakPeerCount = 0;
       this.stopHost = await startHost(
         this.processedStream,
+        this.cameraStream?.getVideoTracks()[0] ?? null,
         () => this.state.audioBitrateKbps,
         (count) => {
           this.state.activePeerCount = count;
@@ -164,6 +197,7 @@ class P2PAudioService {
 
     this.broadcastStartedAt = new Date().toISOString();
     this.state.isBroadcasting = true;
+    this.state.startedAt = Date.now();
     this.state.isMuted = false;
     this.notify();
 
@@ -179,6 +213,8 @@ class P2PAudioService {
       clearInterval(this.levelInterval);
       this.levelInterval = null;
     }
+    this.cameraStream?.getTracks().forEach((track) => track.stop());
+    this.cameraStream = null;
     this.mediaStream?.getTracks().forEach((track) => track.stop());
     this.mediaStream = null;
     this.processedStream?.getTracks().forEach((track) => track.stop());
@@ -226,6 +262,7 @@ class P2PAudioService {
     await this.releaseAudio();
 
     this.state.isBroadcasting = false;
+    this.state.startedAt = undefined;
     this.state.isMuted = false;
     this.state.audioLevel = 0;
     this.state.activePeerCount = 0;

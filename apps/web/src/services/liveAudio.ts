@@ -1,22 +1,29 @@
-// One-to-many live audio over WebRTC. The database only carries the handshake.
+// One-to-many live class over WebRTC. The database only carries the handshake.
+// Each student link can also carry that student's voice back, played only with the teacher's permission.
 import { getSupabaseClient } from './authService';
+import { networkLevel } from './network';
 
 const ICE: RTCConfiguration = {
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }],
 };
 const POLL_MS = 2000;
+const VIDEO_BITS = 150_000;
 
-interface Signal {
-  id: number;
-  student_id: string;
-  kind: string;
-  sdp: string | null;
-}
+export type LiveMode = 'audio' | 'video';
+export interface LiveInfo { live: boolean; sessionId?: string; mode?: LiveMode; speak?: boolean }
+
+interface Signal { id: number; student_id: string; kind: string; sdp: string | null }
 
 function db() {
   const { client, configError } = getSupabaseClient();
   if (!client) throw new Error(configError ?? 'Supabase is not configured.');
   return client;
+}
+
+export async function liveStatus(): Promise<LiveInfo> {
+  const { data, error } = await db().rpc('live_status');
+  if (error) throw new Error(error.message);
+  return data as LiveInfo;
 }
 
 // Waits for network candidates so one message carries the whole description.
@@ -41,33 +48,57 @@ async function send(sessionId: string, studentId: string, kind: string, sdp?: st
   return (data as { id: number }).id;
 }
 
+function limit(sender: RTCRtpSender, maxBitrate: number): void {
+  const params = sender.getParameters();
+  if (!params.encodings?.length) return;
+  params.encodings[0].maxBitrate = maxBitrate;
+  void sender.setParameters(params).catch(() => undefined);
+}
+
 export async function startHost(
   stream: MediaStream,
+  video: MediaStreamTrack | null,
   bitrateKbps: () => number,
   onListeners: (count: number) => void
 ): Promise<() => Promise<void>> {
-  const started = await db().rpc('live_start');
+  const started = await db().rpc('live_begin', { p_mode: video ? 'video' : 'audio' });
   if (started.error) throw new Error(started.error.message);
   const sessionId = started.data as string;
   const peers = new Map<string, RTCPeerConnection>();
+  const voices = new Map<string, HTMLAudioElement>();
+  const outgoing = new MediaStream([...stream.getAudioTracks(), ...(video ? [video] : [])]);
+  let allowed = new Set<string>();
   let lastId = 0;
   let busy = false;
   let stopped = false;
 
   const count = () => onListeners([...peers.values()].filter((p) => p.connectionState === 'connected').length);
 
+  const silence = (studentId: string) => {
+    const el = voices.get(studentId);
+    if (el) el.srcObject = null;
+    voices.delete(studentId);
+  };
+
   const offerTo = async (studentId: string) => {
     peers.get(studentId)?.close();
+    silence(studentId);
     const pc = new RTCPeerConnection(ICE);
     peers.set(studentId, pc);
     pc.onconnectionstatechange = count;
-    for (const track of stream.getAudioTracks()) {
-      const sender = pc.addTrack(track, stream);
-      const params = sender.getParameters();
-      if (params.encodings?.length) {
-        params.encodings[0].maxBitrate = bitrateKbps() * 1000;
-        void sender.setParameters(params).catch(() => undefined);
-      }
+    pc.ontrack = (e) => {
+      if (e.track.kind !== 'audio') return;
+      const el = new Audio();
+      el.autoplay = true;
+      el.muted = !allowed.has(studentId);
+      el.srcObject = new MediaStream([e.track]);
+      void el.play().catch(() => undefined);
+      voices.set(studentId, el);
+    };
+    for (const track of outgoing.getTracks()) {
+      const audio = track.kind === 'audio';
+      const { sender } = pc.addTransceiver(track, { direction: audio ? 'sendrecv' : 'sendonly', streams: [outgoing] });
+      limit(sender, audio ? bitrateKbps() * 1000 : VIDEO_BITS);
     }
     await pc.setLocalDescription(await pc.createOffer());
     await gathered(pc);
@@ -79,6 +110,14 @@ export async function startHost(
     busy = true;
     try {
       await db().rpc('live_ping', { p_live: true });
+      const hands = await db().rpc('live_hand_queue');
+      if (!hands.error) {
+        allowed = new Set(((hands.data ?? []) as Array<{ user_id: string; allowed: boolean }>).filter((h) => h.allowed).map((h) => h.user_id));
+        voices.forEach((el, id) => {
+          el.muted = !allowed.has(id);
+          if (!el.muted && el.paused) void el.play().catch(() => undefined);
+        });
+      }
       const { data, error } = await db()
         .from('live_signals')
         .select('id, student_id, kind, sdp')
@@ -110,6 +149,7 @@ export async function startHost(
   return async () => {
     stopped = true;
     window.clearInterval(timer);
+    [...voices.keys()].forEach(silence);
     peers.forEach((p) => p.close());
     peers.clear();
     onListeners(0);
@@ -119,12 +159,22 @@ export async function startHost(
 
 export type ListenState = 'waiting' | 'connecting' | 'live' | 'error';
 
+export interface Listener {
+  leave: () => void;
+  /** Send (or stop sending) the student's microphone. The teacher hears it only if allowed. */
+  setMic: (track: MediaStreamTrack | null) => void;
+}
+
 export function joinLive(
   studentId: string,
+  audioOnly: boolean,
   onState: (state: ListenState, detail?: string) => void,
-  onStream: (stream: MediaStream) => void
-): () => void {
+  onStream: (stream: MediaStream) => void,
+  onInfo: (info: LiveInfo) => void
+): Listener {
   let pc: RTCPeerConnection | null = null;
+  let talk: RTCRtpSender | null = null;
+  let mic: MediaStreamTrack | null = null;
   let sessionId = '';
   let joinId = 0;
   let answered = false;
@@ -135,6 +185,7 @@ export function joinLive(
   const reset = () => {
     pc?.close();
     pc = null;
+    talk = null;
     joinId = 0;
     answered = false;
   };
@@ -143,16 +194,16 @@ export function joinLive(
     if (busy || stopped) return;
     busy = true;
     try {
-      const status = await db().rpc('live_status');
-      if (status.error) throw new Error(status.error.message);
-      const s = status.data as { live: boolean; sessionId?: string };
+      const s = await liveStatus();
+      onInfo(s);
       if (!s.live || !s.sessionId) {
         reset();
         onState('waiting');
         return;
       }
       const state = pc?.connectionState;
-      const stale = state !== 'connected' && Date.now() - since > 20000;
+      // Weak networks get longer before a retry.
+      const stale = state !== 'connected' && Date.now() - since > (networkLevel() === 'slow' ? 45000 : 25000);
       if (s.sessionId !== sessionId || !joinId || state === 'failed' || stale) {
         reset();
         sessionId = s.sessionId;
@@ -182,6 +233,15 @@ export function joinLive(
         if (peer === pc) onState(peer.connectionState === 'connected' ? 'live' : 'connecting');
       };
       await peer.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
+      for (const t of peer.getTransceivers()) {
+        if (t.receiver.track.kind === 'audio') {
+          t.direction = 'sendrecv';
+          talk = t.sender;
+          await talk.replaceTrack(mic);
+        } else if (audioOnly) {
+          t.direction = 'inactive'; // the teacher then sends no video to this phone
+        }
+      }
       await peer.setLocalDescription(await peer.createAnswer());
       await gathered(peer);
       if (!stopped && peer === pc) await send(sessionId, studentId, 'answer', peer.localDescription?.sdp);
@@ -195,9 +255,15 @@ export function joinLive(
 
   const timer = window.setInterval(() => void tick(), POLL_MS);
   void tick();
-  return () => {
-    stopped = true;
-    window.clearInterval(timer);
-    reset();
+  return {
+    leave: () => {
+      stopped = true;
+      window.clearInterval(timer);
+      reset();
+    },
+    setMic: (track) => {
+      mic = track;
+      void talk?.replaceTrack(track).catch((e) => console.warn('[authaly:live_mic]', e));
+    },
   };
 }

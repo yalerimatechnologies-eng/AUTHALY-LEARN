@@ -4,7 +4,6 @@ import {
   Radio,
   HardDrive,
   Users,
-  Share2,
   HelpCircle,
   Bell,
   MessageCircle,
@@ -14,7 +13,6 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  Wifi,
   BookOpen,
 } from 'lucide-react';
 
@@ -52,16 +50,15 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
   onSignOut,
 }) => {
   const navItems = [
-    { id: 'overview' as DashboardView, label: 'Mission Control', icon: LayoutDashboard },
-    { id: 'live_audio' as DashboardView, label: 'Live Broadcast', icon: Radio },
-    { id: 'chat' as DashboardView, label: 'Live Chat Center', icon: MessageCircle },
+    { id: 'overview' as DashboardView, label: 'Home', icon: LayoutDashboard },
+    { id: 'live_audio' as DashboardView, label: 'Live class', icon: Radio },
+    { id: 'chat' as DashboardView, label: 'Chat', icon: MessageCircle },
     { id: 'quran' as DashboardView, label: 'Quran Hub', icon: BookOpen },
-    { id: 'vault_materials' as DashboardView, label: 'Materials Vault', icon: HardDrive },
-    { id: 'clients' as DashboardView, label: 'Client Directory', icon: Users },
-    { id: 'quizzes' as DashboardView, label: 'Quizzes & Tests', icon: HelpCircle },
+    { id: 'vault_materials' as DashboardView, label: 'Materials', icon: HardDrive },
+    { id: 'clients' as DashboardView, label: 'Students', icon: Users },
+    { id: 'quizzes' as DashboardView, label: 'Quizzes', icon: HelpCircle },
     { id: 'announcements' as DashboardView, label: 'Announcements', icon: Bell },
-    { id: 'peers' as DashboardView, label: 'Peer Mesh Network', icon: Share2 },
-    { id: 'settings' as DashboardView, label: 'Governance & Rules', icon: Sliders },
+    { id: 'settings' as DashboardView, label: 'Settings', icon: Sliders },
   ];
 
   const handleNavClick = (view: DashboardView) => {
@@ -96,7 +93,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
                 <div className="truncate">
                   <h2 className="text-sm font-bold tracking-tight text-charcoal-950">AUTHALY</h2>
                   <p className="text-[10px] text-electric-blue font-semibold uppercase tracking-wider">
-                    Governance
+                    Teacher
                   </p>
                 </div>
               )}
@@ -155,19 +152,13 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
             <div className="px-3 py-2 rounded-xl bg-silver-50 border border-silver-200">
               <div className="flex items-center gap-1.5 text-[10px] font-semibold text-emerald-800">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                <span className="truncate">AAL2 Verified</span>
+                <span className="truncate">Verified</span>
               </div>
               <p className="mt-1 text-[11px] font-mono text-charcoal-600 truncate">{adminEmail}</p>
             </div>
           )}
 
           <div className="flex items-center gap-2">
-            {!isCollapsedDesktop && (
-              <div className="flex items-center gap-1 px-2 text-[10px] font-mono text-charcoal-500">
-                <Wifi className="h-3.5 w-3.5 text-electric-blue" />
-                <span>16kbps Low-Data</span>
-              </div>
-            )}
             <button
               onClick={onSignOut}
               className={`flex items-center justify-center gap-2 rounded-xl bg-silver-100 hover:bg-red-50 hover:text-red-700 text-charcoal-800 py-2.5 transition active:scale-[0.98] ${
@@ -176,7 +167,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
               title="Sign Out"
             >
               <LogOut className="h-4 w-4 shrink-0" />
-              {!isCollapsedDesktop && <span>Exit Hub</span>}
+              {!isCollapsedDesktop && <span>Sign out</span>}
             </button>
           </div>
         </div>

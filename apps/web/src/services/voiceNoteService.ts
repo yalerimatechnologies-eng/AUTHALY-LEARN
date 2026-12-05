@@ -1,3 +1,5 @@
+import { networkLevel } from './network';
+
 export interface RecordedVoiceNote {
   blob: Blob;
   sizeBytes: number;
@@ -90,7 +92,7 @@ class VoiceNoteRecorderService {
     this.chunks = [];
     this.mediaRecorder = new MediaRecorder(recordStream, {
       ...(mimeType ? { mimeType } : {}),
-      audioBitsPerSecond: 32000,
+      audioBitsPerSecond: networkLevel() === 'slow' ? 16000 : 32000,
     });
     this.mediaRecorder.ondataavailable = (event: BlobEvent) => {
       if (event.data && event.data.size > 0) this.chunks.push(event.data);
