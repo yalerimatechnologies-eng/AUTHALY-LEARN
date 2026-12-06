@@ -1,5 +1,6 @@
 import { networkLevel } from './network';
 import { startHost } from './liveAudio';
+import { enterQuiet, leaveQuiet } from './quiet';
 import { recordBroadcastSession } from './broadcastHistoryService';
 import { recordAuditEvent } from './auditService';
 
@@ -41,6 +42,7 @@ class P2PAudioService {
   private analyser: AnalyserNode | null = null;
   private levelInterval: number | null = null;
   private stopHost: (() => Promise<void>) | null = null;
+  private quiet = false;
   private broadcastStartedAt: string | null = null;
   private peakPeerCount = 0;
 
@@ -197,6 +199,7 @@ class P2PAudioService {
     }
 
     this.broadcastStartedAt = new Date().toISOString();
+    if (!this.quiet) { this.quiet = true; enterQuiet(); }
     this.state.isBroadcasting = true;
     this.state.startedAt = Date.now();
     this.state.isMuted = false;
@@ -260,6 +263,7 @@ class P2PAudioService {
 
     await this.stopHost?.();
     this.stopHost = null;
+    if (this.quiet) { this.quiet = false; leaveQuiet(); }
     await this.releaseAudio();
 
     this.state.isBroadcasting = false;

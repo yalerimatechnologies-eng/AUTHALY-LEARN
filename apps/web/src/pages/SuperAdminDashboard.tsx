@@ -4,6 +4,8 @@ import { useNetwork } from '../services/network';
 import { RowsSkeleton } from '../components/dashboard/SkeletonLoader';
 import type { LiveMode } from '../services/liveAudio';
 import { QuranTeacherView } from '../components/dashboard/QuranTeacherView';
+import { GroupsView } from '../components/dashboard/GroupsView';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { NotificationBell } from '../components/NotificationBell';
 import { NavigationDrawer, type DashboardView } from '../components/dashboard/NavigationDrawer';
 import { AdminOverviewHub } from '../components/dashboard/AdminOverviewHub';
@@ -140,7 +142,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             </button>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-charcoal-900">
-                {{ overview: 'Home', live_audio: 'Live class', vault_materials: 'Materials', quizzes: 'Quizzes', announcements: 'Announcements', chat: 'Chat', clients: 'Students', peers: 'Home', settings: 'Settings', quran: 'Quran Hub' }[currentView]}
+                {{ overview: 'Home', live_audio: 'Live class', vault_materials: 'Materials', quizzes: 'Quizzes', announcements: 'Announcements', chat: 'Chat', clients: 'Students', peers: 'Home', settings: 'Settings', quran: 'Quran Hub', groups: 'Class groups' }[currentView]}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
@@ -150,6 +152,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
+            <ThemeToggle />
             <NotificationBell
               onOpen={(tab) => {
                 if (tab === 'chat' || tab === 'clients' || tab === 'quran') setCurrentView(tab);
@@ -197,6 +200,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           {currentView === 'quran' && <QuranTeacherView onOpenChat={() => setCurrentView('chat')} />}
 
           {currentView === 'clients' && <ClientDirectoryView />}
+
+          {currentView === 'groups' && <GroupsView />}
 
           {currentView === 'vault_materials' && (
             <VaultMaterialsView

@@ -294,3 +294,32 @@ body {
   100% { opacity: 0; transform: translateY(calc(40px - var(--i) * 14px)) rotate(calc(10deg - var(--i) * 5deg)) scale(0.7); }
 }
 @media (prefers-reduced-motion: reduce) { .authaly-logo-frames span { animation: none; opacity: 1; } }
+
+/* Dark theme. Same electric blue; surfaces, text and borders change. */
+html[data-theme='dark'] { color-scheme: dark; }
+html[data-theme='dark'] body { background-color: #0B1220; color: #E6EDF7; }
+html[data-theme='dark'] .bg-\[\#F8FAFC\], html[data-theme='dark'] .bg-silver-100 { background-color: #0B1220; }
+html[data-theme='dark'] .bg-white, html[data-theme='dark'] .bg-silver-50 { background-color: #121B2E; }
+html[data-theme='dark'] .bg-\[\#F1F5F9\], html[data-theme='dark'] .bg-slate-100 { background-color: #1A2540; }
+html[data-theme='dark'] .bg-silver-200, html[data-theme='dark'] .bg-silver-300, html[data-theme='dark'] .bg-slate-200, html[data-theme='dark'] .bg-slate-300 { background-color: #26334F; }
+html[data-theme='dark'] .text-\[\#0A0D14\], html[data-theme='dark'] .text-charcoal-900, html[data-theme='dark'] .text-slate-700 { color: #E6EDF7; }
+html[data-theme='dark'] .text-\[\#334155\], html[data-theme='dark'] .text-\[\#475569\], html[data-theme='dark'] .text-slate-600 { color: #C3CEE0; }
+html[data-theme='dark'] .text-\[\#64748B\], html[data-theme='dark'] .text-slate-500, html[data-theme='dark'] .text-slate-400, html[data-theme='dark'] .text-\[\#94A3B8\] { color: #94A3B8; }
+html[data-theme='dark'] .text-\[\#0055FF\], html[data-theme='dark'] .text-electric-blue { color: #5B9BFF; }
+html[data-theme='dark'] .border-\[\#E2E8F0\], html[data-theme='dark'] .border-silver-200, html[data-theme='dark'] .border-silver-300, html[data-theme='dark'] .border-slate-200 { border-color: #26334F; }
+html[data-theme='dark'] .divide-\[\#E2E8F0\] > :not([hidden]) ~ :not([hidden]) { border-color: #26334F; }
+html[data-theme='dark'] .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.16); }
+html[data-theme='dark'] .bg-red-50 { background-color: rgba(239, 68, 68, 0.16); }
+html[data-theme='dark'] .bg-amber-50 { background-color: rgba(245, 158, 11, 0.16); }
+html[data-theme='dark'] .text-emerald-700, html[data-theme='dark'] .text-emerald-800 { color: #6EE7B7; }
+html[data-theme='dark'] .text-red-700, html[data-theme='dark'] .text-red-600 { color: #FCA5A5; }
+html[data-theme='dark'] .text-amber-700, html[data-theme='dark'] .text-amber-800 { color: #FCD34D; }
+html[data-theme='dark'] .authaly-glass { background: linear-gradient(150deg, rgba(24, 35, 60, 0.94), rgba(18, 27, 46, 0.78)); border-color: rgba(91, 155, 255, 0.18); box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.8); }
+html[data-theme='dark'] .authaly-glass-bar { background: rgba(11, 18, 32, 0.86); border-block-color: #26334F; }
+html[data-theme='dark'] .authaly-admin, html[data-theme='dark'] .authaly-dash { background: radial-gradient(circle at 100% 0%, rgba(0, 85, 255, 0.22), transparent 40%), linear-gradient(165deg, #0B1220, #0F1830); }
+html[data-theme='dark'] .authaly-admin main .bg-white.rounded-2xl { background: linear-gradient(150deg, rgba(24, 35, 60, 0.94), rgba(18, 27, 46, 0.8)); border-color: rgba(91, 155, 255, 0.18); box-shadow: 0 16px 32px -20px rgba(0, 0, 0, 0.8); }
+html[data-theme='dark'] .authaly-admin main section { box-shadow: 0 16px 34px -22px rgba(0, 0, 0, 0.8); }
+html[data-theme='dark'] .authaly-nav-active { background: rgba(91, 155, 255, 0.18); box-shadow: none; }
+html[data-theme='dark'] .authaly-skeleton { background: linear-gradient(100deg, #1A2540 40%, #26334F 50%, #1A2540 60%) 0 0 / 200% 100%; }
+html[data-theme='dark'] input, html[data-theme='dark'] textarea, html[data-theme='dark'] select { background-color: #0F1830; color: #E6EDF7; border-color: #26334F; }
+html[data-theme='dark'] input::placeholder, html[data-theme='dark'] textarea::placeholder { color: #64748B; }

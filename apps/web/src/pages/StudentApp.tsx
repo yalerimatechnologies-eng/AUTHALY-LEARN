@@ -15,6 +15,7 @@ import {
   Radio, Send, Trash2, UserCircle, Wifi, WifiOff, X,
 } from 'lucide-react';
 import { Profile } from '../components/student/Profile';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { LogoLoader } from '../components/LogoLoader';
 import { ChatAudio } from '../components/ChatAudio';
 import { NotificationBell } from '../components/NotificationBell';
@@ -235,6 +236,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
             {network ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
             {!network ? 'Offline' : !online ? 'Connecting' : speed === 'slow' ? 'Weak network' : 'Connected'}
           </span>
+          <ThemeToggle />
           <NotificationBell onOpen={(target) => setTab(target === 'quran' || target === 'profile' ? target : TABS.find(([id]) => id === target)?.[0] ?? 'home')} />
           <button type="button" aria-label="Profile and settings" onClick={() => setTab('profile')} className="p-1">
             <UserCircle className={`h-7 w-7 ${tab === 'profile' ? 'text-[#0055FF]' : 'text-slate-600'}`} />
@@ -257,7 +259,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
             <QuranHub userId={uid} onBack={() => setTab('profile')} />
           </Suspense>
         )}
-        <LiveRoom visible={tab === 'live'} userId={uid} onLive={setClassLive} />
+        <LiveRoom visible={tab === 'live'} userId={uid} onLive={setClassLive} onOpen={() => setTab('live')} />
         {tab === 'chat' && (
         <div className="fixed inset-0 z-40 mx-auto flex max-w-2xl flex-col bg-[#F8FAFC]" style={{ height: '100dvh' }}>
         {picked.length > 0 ? (

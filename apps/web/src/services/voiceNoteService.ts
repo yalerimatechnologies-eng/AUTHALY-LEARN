@@ -1,4 +1,5 @@
 import { networkLevel } from './network';
+import { enterQuiet, leaveQuiet } from './quiet';
 
 export interface RecordedVoiceNote {
   blob: Blob;
@@ -39,6 +40,7 @@ class VoiceNoteRecorderService {
   private mediaRecorder: MediaRecorder | null = null;
   private chunks: BlobPart[] = [];
   private rawStream: MediaStream | null = null;
+  private quiet = false;
   private audioContext: AudioContext | null = null;
   private segmentStart = 0;
   private accumulatedMs = 0;
@@ -102,6 +104,7 @@ class VoiceNoteRecorderService {
     this.segmentStart = Date.now();
     this.mediaRecorder.start(1000);
     this.state = 'recording';
+    if (!this.quiet) { this.quiet = true; enterQuiet(); }
   }
 
   public pause(): void {
@@ -151,6 +154,7 @@ class VoiceNoteRecorderService {
   }
 
   private release(): void {
+    if (this.quiet) { this.quiet = false; leaveQuiet(); }
     if (this.rawStream) {
       this.rawStream.getTracks().forEach((t) => t.stop());
       this.rawStream = null;

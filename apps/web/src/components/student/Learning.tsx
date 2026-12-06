@@ -1,3 +1,4 @@
+import { MyGroups } from './MyGroups';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Award, BarChart3, BookOpen, CalendarDays, HelpCircle, Radio } from 'lucide-react';
 import { recordVisit } from '../../services/securityService';
@@ -228,6 +229,7 @@ export const Learning: React.FC<{ tab: LearningTab | null; onReady: () => void }
                 <h2 className="text-2xl font-extrabold">Your learning today</h2>
                 <p className="text-sm text-white/80">{content.announcements[0]?.title ?? 'No announcements yet.'}</p>
               </div>
+              <MyGroups />
               <div className="grid grid-cols-2 gap-3">
                 {([
                   ['Classes attended', visits?.classes, Radio],

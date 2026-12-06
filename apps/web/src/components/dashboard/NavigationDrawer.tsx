@@ -26,7 +26,8 @@ export type DashboardView =
   | 'clients'
   | 'peers'
   | 'settings'
-  | 'quran';
+  | 'quran'
+  | 'groups';
 
 interface NavigationDrawerProps {
   currentView: DashboardView;
@@ -56,6 +57,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
     { id: 'quran' as DashboardView, label: 'Quran Hub', icon: BookOpen },
     { id: 'vault_materials' as DashboardView, label: 'Materials', icon: HardDrive },
     { id: 'clients' as DashboardView, label: 'Students', icon: Users },
+    { id: 'groups' as DashboardView, label: 'Class groups', icon: Users },
     { id: 'quizzes' as DashboardView, label: 'Quizzes', icon: HelpCircle },
     { id: 'announcements' as DashboardView, label: 'Announcements', icon: Bell },
     { id: 'settings' as DashboardView, label: 'Settings', icon: Sliders },

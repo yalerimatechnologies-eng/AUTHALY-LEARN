@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Hand, Lock, LogOut, Mic, MicOff, Radio, Video, Volume2, VolumeX } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Hand, Lock, LogOut, Mic, MicOff, Phone, PhoneOff, Radio, Video, Volume2, VolumeX } from 'lucide-react';
+import { startRing, stopRing } from '../../services/ringtone';
 import { joinLive, liveStatus, type ListenState, type Listener, type LiveInfo } from '../../services/liveAudio';
 import { getSupabaseClient } from '../../services/authService';
 import { recordVisit } from '../../services/securityService';
@@ -13,7 +15,8 @@ const LABELS: Record<ListenState, string> = {
 };
 
 // Stays mounted while hidden, so audio continues when the learner opens another tab.
-export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (live: boolean) => void }> = ({ visible, userId, onLive }) => {
+export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (live: boolean) => void; onOpen?: () => void }> = ({ visible, userId, onLive, onOpen }) => {
+  const [declined, setDeclined] = useState('');
   const [info, setInfo] = useState<LiveInfo | null>(null);
   const [join, setJoin] = useState<'audio' | 'video' | null>(null);
   const [state, setState] = useState<ListenState>('waiting');
@@ -31,6 +34,18 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   const mayTalk = Boolean(info?.speak);
 
   useEffect(() => onLive(live), [live, onLive]);
+
+  // A class that starts rings this phone until the student answers or declines.
+  const ringing = Boolean(info?.live && !join && info.sessionId && declined !== info.sessionId);
+  useEffect(() => {
+    if (!ringing) return undefined;
+    startRing();
+    return () => stopRing();
+  }, [ringing]);
+  const answer = (mode: 'audio' | 'video') => {
+    setJoin(mode);
+    onOpen?.();
+  };
 
   // Remember a joined class, so a locked class takes the student straight back in after leaving the app.
   useEffect(() => {
@@ -65,7 +80,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     check();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') check();
-    }, 8000);
+    }, 5000);
     return () => window.clearInterval(timer);
   }, [join]);
 
@@ -151,7 +166,32 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   const key = 'flex flex-col items-center gap-1 rounded-2xl p-3 disabled:opacity-40';
   const primary = 'flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl font-bold text-white bg-[#0055FF]';
 
+  const incoming = ringing && info && createPortal(
+    <div role="alertdialog" aria-label="Class is calling" className="authaly-chat-bg fixed inset-0 z-[70] flex flex-col items-center justify-between px-6 py-12 text-center text-white">
+      <div className="space-y-2">
+        <p className="text-xs font-bold uppercase tracking-[0.3em] text-white/70">Authaly class</p>
+        <h2 className="text-2xl font-extrabold">{info.mode === 'video' ? 'Live video class is calling' : 'Live audio class is calling'}</h2>
+        <p className="text-sm text-white/80">Your teacher has started the class.</p>
+      </div>
+      <div className="relative flex h-40 w-40 items-center justify-center">
+        <span className="absolute inset-0 animate-ping rounded-full bg-white/20" />
+        <span className="absolute inset-4 animate-pulse rounded-full bg-white/20" />
+        <img src="/brand/logo-256.webp" alt="" width={112} height={112} className="relative h-28 w-28" />
+      </div>
+      <div className="grid w-full max-w-xs gap-3">
+        {info.mode === 'video' && (
+          <button type="button" onClick={() => answer('video')} className="flex min-h-[56px] items-center justify-center gap-2 rounded-full bg-emerald-500 text-base font-bold text-white"><Video className="h-5 w-5" /> Answer with video</button>
+        )}
+        <button type="button" onClick={() => answer('audio')} className="flex min-h-[56px] items-center justify-center gap-2 rounded-full bg-emerald-500 text-base font-bold text-white"><Phone className="h-5 w-5" /> {info.mode === 'video' ? 'Answer with sound only' : 'Answer'}</button>
+        <button type="button" onClick={() => setDeclined(info.sessionId ?? '')} className="flex min-h-[56px] items-center justify-center gap-2 rounded-full bg-red-600 text-base font-bold text-white"><PhoneOff className="h-5 w-5" /> Not now</button>
+      </div>
+    </div>,
+    document.body,
+  );
+
   return (
+    <>
+    {incoming}
     <div hidden={!visible} className="authaly-chat-bg min-h-0 flex-1 overflow-y-auto p-4">
       <div className="space-y-4 rounded-3xl bg-white p-5 text-center text-[#0A0D14] shadow-xl">
         {!info ? (
@@ -225,5 +265,6 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
         )}
       </div>
     </div>
+    </>
   );
 };

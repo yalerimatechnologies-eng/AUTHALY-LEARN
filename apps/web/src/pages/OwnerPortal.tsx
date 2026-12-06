@@ -1,3 +1,4 @@
+import { ThemeToggle } from '../components/ThemeToggle';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Activity, ClipboardList, Download, Eye, EyeOff, Gauge, Loader2, Lock, LogOut, ShieldCheck, UserCircle,
@@ -223,7 +224,8 @@ function OwnerDashboard({ email, onOut }: { email: string; onOut: () => void }) 
           <span className="font-extrabold tracking-wide">Nexa Entry</span>
           <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 sm:flex"><ShieldCheck className="h-3.5 w-3.5" /> Verified</span>
         </div>
-        <div className="relative">
+        <div className="relative flex items-center gap-1">
+          <ThemeToggle />
           <button type="button" aria-label="Owner account" aria-expanded={menu} onClick={() => setMenu(!menu)}><UserCircle className="h-8 w-8 text-[#0055FF]" /></button>
           {menu && (
             <div className="authaly-glass absolute right-0 top-11 z-30 w-64 space-y-2 bg-white p-4 text-sm">

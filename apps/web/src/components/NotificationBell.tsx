@@ -18,9 +18,11 @@ function writePref(key: string, value: string): void {
   try { localStorage.setItem(key, value); } catch { /* storage unavailable */ }
 }
 
+import { isQuiet } from '../services/quiet';
+
 // Two-tone chime. Browsers stay silent until the user has touched the page.
 function chime(volume: number): void {
-  if (volume <= 0) return;
+  if (volume <= 0 || isQuiet()) return;
   try {
     const ctx = new AudioContext();
     [880, 1320].forEach((freq, i) => {
