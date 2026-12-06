@@ -12,6 +12,7 @@ import {
 } from './services/authService';
 import { chatEngine } from './services/chatService';
 import { ROUTES } from '@authaly/shared';
+import { OWNER_PATH } from './services/ownerService';
 
 // Students never download the administrator screens, which keeps their first load small.
 const SuperAdminLogin = React.lazy(() => import('./pages/SuperAdminLogin').then((m) => ({ default: m.SuperAdminLogin })));
@@ -35,7 +36,9 @@ function isAdminPath(path: string): boolean {
   );
 }
 
-export const App: React.FC = () => {
+const OwnerPortal = React.lazy(() => import('./pages/OwnerPortal').then((m) => ({ default: m.OwnerPortal })));
+
+const MainApp: React.FC = () => {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
   const studentMode = !isAdminPath(path);
 
@@ -148,4 +151,17 @@ export const App: React.FC = () => {
       )}
     </Suspense>
   );
+};
+
+// The owner entrance is completely separate from the student and teacher apps.
+export const App: React.FC = () => {
+  const path = typeof window !== 'undefined' ? window.location.pathname : '/';
+  if (path === OWNER_PATH || path.startsWith(`${OWNER_PATH}/`)) {
+    return (
+      <Suspense fallback={waiting}>
+        <OwnerPortal />
+      </Suspense>
+    );
+  }
+  return <MainApp />;
 };
