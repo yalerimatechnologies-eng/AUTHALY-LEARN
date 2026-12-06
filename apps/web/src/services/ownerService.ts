@@ -99,3 +99,26 @@ export async function ownerAudit(offset: number, search: string): Promise<AuditR
   if (error) throw new Error(error.message);
   return (data ?? []) as AuditRow[];
 }
+
+// ---- Site settings: draft, publish, rollback. The database enforces the owner role and checks every value. ----
+export interface ConfigVersion { id: number; note: string | null; by: string | null; at: string; current: boolean }
+export interface OwnerConfig { defaults: unknown; draft: unknown | null; published: { id: number; config: unknown } | null; history: ConfigVersion[] }
+
+export async function ownerConfigGet(): Promise<OwnerConfig> {
+  const { data, error } = await db().rpc('owner_config_get');
+  if (error) throw new Error(error.message);
+  return data as OwnerConfig;
+}
+export async function ownerConfigSave(config: unknown): Promise<void> {
+  const { error } = await db().rpc('owner_config_save', { p_config: config });
+  if (error) throw new Error(error.message);
+}
+export async function ownerConfigPublish(note: string): Promise<number> {
+  const { data, error } = await db().rpc('owner_config_publish', { p_note: note || null });
+  if (error) throw new Error(error.message);
+  return Number(data);
+}
+export async function ownerConfigRollback(id: number): Promise<void> {
+  const { error } = await db().rpc('owner_config_rollback', { p_id: id });
+  if (error) throw new Error(error.message);
+}

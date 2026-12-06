@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { Profile } from '../components/student/Profile';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { MaintenanceBanner } from '../components/MaintenanceBanner';
+import { useSiteConfig } from '../services/siteConfig';
 import { LogoLoader } from '../components/LogoLoader';
 import { ChatAudio } from '../components/ChatAudio';
 import { NotificationBell } from '../components/NotificationBell';
@@ -67,6 +69,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
   const [copied, setCopied] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   const uid = session.userId;
+  const site = useSiteConfig();
   const [tab, setTab] = useState<Tab>('home');
   const learningTab: LearningTab | null = tab === 'chat' || tab === 'live' || tab === 'profile' || tab === 'quran' ? null : tab;
   const [name, setName] = useState(session.fullName);
@@ -243,6 +246,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
           </button>
         </div>
       </header>
+      <MaintenanceBanner />
 
       {classLive && tab !== 'live' && (
         <button type="button" onClick={() => setTab('live')} className="flex items-center justify-center gap-2 bg-red-600 py-2 text-sm font-bold text-white">
@@ -422,7 +426,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
                 <span className="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-[9px] font-bold text-white">{unread > 99 ? '99+' : unread}</span>
               )}
             </span>
-            {label}
+            {site.student.labels[id] ?? label}
           </button>
         ))}
       </nav>

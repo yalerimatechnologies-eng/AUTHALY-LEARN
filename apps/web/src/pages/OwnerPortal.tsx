@@ -1,7 +1,7 @@
 import { ThemeToggle } from '../components/ThemeToggle';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import {
-  Activity, ClipboardList, Download, Eye, EyeOff, Gauge, Loader2, Lock, LogOut, ShieldCheck, UserCircle,
+  Activity, ClipboardList, Download, Eye, EyeOff, Gauge, Loader2, Lock, LogOut, Palette, ShieldCheck, UserCircle,
 } from 'lucide-react';
 import {
   OWNER_PATH, ownerAudit, ownerOverview, ownerRestore, ownerSignIn, ownerSignOut, ownerVerify,
@@ -211,7 +211,8 @@ function Plan() {
   );
 }
 
-const TABS = [['overview', 'Overview', Gauge], ['activity', 'Activity', Activity], ['plan', 'Plan', ClipboardList]] as const;
+const OwnerAppearance = React.lazy(() => import('../components/dashboard/OwnerAppearance').then((m) => ({ default: m.OwnerAppearance })));
+const TABS = [['overview', 'Overview', Gauge], ['appearance', 'Appearance', Palette], ['activity', 'Activity', Activity], ['plan', 'Plan', ClipboardList]] as const;
 
 function OwnerDashboard({ email, onOut }: { email: string; onOut: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('overview');
@@ -244,11 +245,12 @@ function OwnerDashboard({ email, onOut }: { email: string; onOut: () => void }) 
         <main className="min-w-0 flex-1">
           <h1 className="mb-3 text-lg font-bold">{TABS.find(([id]) => id === tab)?.[1]}</h1>
           {tab === 'overview' && <Overview />}
+          {tab === 'appearance' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerAppearance /></Suspense>}
           {tab === 'activity' && <AuditLog />}
           {tab === 'plan' && <Plan />}
         </main>
       </div>
-      <nav className="authaly-glass-bar fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 pb-1 lg:hidden" aria-label="Owner sections">
+      <nav className="authaly-glass-bar fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 pb-1 lg:hidden" aria-label="Owner sections">
         {TABS.map(([id, label, Icon]) => (
           <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)} className={`flex min-h-[58px] flex-col items-center justify-center gap-1 text-[10px] ${tab === id ? 'font-bold text-[#0055FF]' : 'text-slate-500'}`}>
             <span className={`rounded-2xl px-3 py-1 ${tab === id ? 'authaly-nav-active' : ''}`}><Icon className="h-5 w-5" /></span>{label}

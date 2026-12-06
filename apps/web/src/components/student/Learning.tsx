@@ -1,3 +1,4 @@
+import { useSiteConfig } from '../../services/siteConfig';
 import { MyGroups } from './MyGroups';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Award, BarChart3, BookOpen, CalendarDays, HelpCircle, Radio } from 'lucide-react';
@@ -178,6 +179,7 @@ const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ cont
 
 // Stays mounted while hidden so an open quiz is never lost by switching tabs.
 export const Learning: React.FC<{ tab: LearningTab | null; onReady: () => void }> = ({ tab, onReady }) => {
+  const site = useSiteConfig();
   const [content, setContent] = useState<Content | null>(null);
   const [error, setError] = useState('');
   const [visits, setVisits] = useState<{ days: number; classes: number } | null>(null);
@@ -226,20 +228,23 @@ export const Learning: React.FC<{ tab: LearningTab | null; onReady: () => void }
             <>
               <div className="authaly-hero">
                 <p className="text-xs font-semibold uppercase tracking-widest text-white/70">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-                <h2 className="text-2xl font-extrabold">Your learning today</h2>
+                <h2 className="text-2xl font-extrabold">{site.student.headline}</h2>
                 <p className="text-sm text-white/80">{content.announcements[0]?.title ?? 'No announcements yet.'}</p>
               </div>
               <MyGroups />
               <div className="grid grid-cols-2 gap-3">
                 {([
-                  ['Classes attended', visits?.classes, Radio],
-                  ['Days active', visits?.days, CalendarDays],
-                  ['Quizzes done', new Set(content.attempts.map((a) => a.quiz_id)).size, Award],
-                  ['Average score', average, BarChart3],
-                  ['Lessons', content.materials.length, BookOpen],
-                  ['Quizzes open', content.quizzes.length, HelpCircle],
-                ] as const).map(([label, value, Icon]) => (
-                  <div key={label} className="authaly-glass authaly-stat p-4">
+                  ['classes', 'Classes attended', visits?.classes, Radio],
+                  ['days', 'Days active', visits?.days, CalendarDays],
+                  ['quizzes_done', 'Quizzes done', new Set(content.attempts.map((a) => a.quiz_id)).size, Award],
+                  ['average', 'Average score', average, BarChart3],
+                  ['lessons', 'Lessons', content.materials.length, BookOpen],
+                  ['quizzes_open', 'Quizzes open', content.quizzes.length, HelpCircle],
+                ] as const)
+                  .filter(([id]) => !site.student.cardsHidden.includes(id))
+                  .sort((x, y) => site.student.cardOrder.indexOf(x[0]) - site.student.cardOrder.indexOf(y[0]))
+                  .map(([id, label, value, Icon]) => (
+                  <div key={id} className="authaly-glass authaly-stat p-4">
                     <Icon className="h-6 w-6 text-[#0055FF]" />
                     <p className="mt-2 text-2xl font-extrabold">{value ?? '–'}</p>
                     <p className="text-xs text-slate-600">{label}</p>

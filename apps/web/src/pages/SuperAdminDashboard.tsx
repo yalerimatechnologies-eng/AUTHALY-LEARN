@@ -4,6 +4,7 @@ import { useNetwork } from '../services/network';
 import { RowsSkeleton } from '../components/dashboard/SkeletonLoader';
 import type { LiveMode } from '../services/liveAudio';
 import { QuranTeacherView } from '../components/dashboard/QuranTeacherView';
+import { MaintenanceBanner } from '../components/MaintenanceBanner';
 import { GroupsView } from '../components/dashboard/GroupsView';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { NotificationBell } from '../components/NotificationBell';
@@ -174,6 +175,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
             </div>
           </div>
         </header>
+        <MaintenanceBanner />
 
         {/* Dashboard Viewport */}
         <main className="flex-1 p-4 pb-24 sm:p-8 sm:pb-24 lg:pb-8 max-w-7xl w-full mx-auto space-y-6 sm:space-y-8">
