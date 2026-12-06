@@ -157,10 +157,10 @@ const Quizzes: React.FC<{ content: Content; onSubmitted: () => void }> = ({ cont
           <p className={muted}>
             {q.timeLimitMinutes > 0 ? `${q.timeLimitMinutes} minutes` : 'Untimed'} · attempts {content.attempts.filter((a) => a.quiz_id === q.id).length}
             {q.maxAttempts ? ` of ${q.maxAttempts}` : ''}
-            {q.closesAt ? ` · closes ${new Date(q.closesAt).toLocaleString()}` : ''}
+            {q.closesAt ? (Date.parse(q.closesAt) <= Date.now() ? ` · CLOSED on ${new Date(q.closesAt).toLocaleString()}` : ` · closes ${new Date(q.closesAt).toLocaleString()}`) : ''}
             {q.opensAt && Date.parse(q.opensAt) > Date.now() ? ` · opens ${new Date(q.opensAt).toLocaleString()}` : ''}
           </p>
-          <button type="button" className={button} disabled={busy || q.questions.length === 0} onClick={() => void begin(q)}>Start quiz</button>
+          <button type="button" className={button} disabled={busy || q.questions.length === 0 || (Boolean(q.closesAt) && Date.parse(q.closesAt as string) <= Date.now())} onClick={() => void begin(q)}>{q.closesAt && Date.parse(q.closesAt) <= Date.now() ? 'Closed' : 'Start quiz'}</button>
         </article>
       ))}
       <h3 className="pt-3 font-bold text-white">My results</h3>

@@ -105,6 +105,11 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
       return;
     }
 
+    if (closesAt && new Date(closesAt).getTime() <= Date.now()) {
+      alert('The closing time is already in the past, so students could not take this quiz. Choose a later closing time, or leave it empty.');
+      return;
+    }
+
     if (toSelected && chosen.length === 0) {
       alert('Select at least one student, or choose All students.');
       return;
