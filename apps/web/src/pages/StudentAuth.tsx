@@ -145,7 +145,7 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
   return (
     <main className="authaly-client-stage authaly-auth flex min-h-screen flex-col items-center justify-center px-4 py-8">
       <div className="authaly-client-card authaly-card-rise w-full max-w-md space-y-5 rounded-[32px] p-7 sm:p-10">
-        <img src="/brand/autar-logo.png" alt="Authaly" className="authaly-float mx-auto h-24 w-auto object-contain" />
+        <img src="/brand/logo-256.webp" alt="Authaly" className="authaly-float mx-auto h-24 w-auto object-contain" />
         <p className="text-center text-3xl font-extrabold tracking-[0.2em] text-charcoal-950">AUTHALY</p>
         <h1 className="text-center text-xl font-bold">
           {mode === 'login' ? 'Login' : mode === 'register' ? 'Create your account' : mode === 'reset' ? 'Reset password' : mode === 'mfa' ? 'Two-factor code' : 'Set a new password'}

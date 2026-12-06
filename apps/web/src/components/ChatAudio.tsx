@@ -4,6 +4,8 @@ import { resolveVoice } from '../services/voiceStorage';
 
 const BARS = 36;
 let playing: HTMLAudioElement | null = null; // only one voice message plays at a time
+const SPEEDS = [1, 2, 3, 4, 5];
+let chosenSpeed = (() => { try { const n = Number(localStorage.getItem('authaly.voice.speed')); return SPEEDS.includes(n) ? n : 1; } catch { return 1; } })();
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -29,6 +31,7 @@ export const ChatAudio: React.FC<{ url?: string; seconds?: number; seed?: string
   const [at, setAt] = useState(0);
   const [length, setLength] = useState(seconds ?? 0);
   const [problem, setProblem] = useState('');
+  const [speed, setSpeed] = useState(chosenSpeed);
   const bars = React.useMemo(() => shape(seed ?? `${seconds ?? 0}`), [seed, seconds]);
 
   useEffect(() => {
@@ -74,6 +77,7 @@ export const ChatAudio: React.FC<{ url?: string; seconds?: number; seed?: string
       el.currentTime = wanted.current;
       wanted.current = null;
     }
+    el.playbackRate = chosenSpeed;
     el.play().catch(() => setProblem('Could not play this message.'));
   };
 
@@ -85,6 +89,14 @@ export const ChatAudio: React.FC<{ url?: string; seconds?: number; seed?: string
     if (el && el.src) el.currentTime = target;
     else wanted.current = target;
     setAt(target);
+  };
+
+  const faster = () => {
+    const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+    chosenSpeed = next;
+    try { localStorage.setItem('authaly.voice.speed', String(next)); } catch { /* optional */ }
+    setSpeed(next);
+    if (audio.current) audio.current.playbackRate = next;
   };
 
   if (!url) return <span className="text-xs opacity-80">Preparing voice message…</span>;
@@ -111,6 +123,7 @@ export const ChatAudio: React.FC<{ url?: string; seconds?: number; seed?: string
         <p className="text-[11px] tabular-nums opacity-80" aria-live="off">{on || at > 0 ? `${clock(at)} / ${clock(length)}` : clock(length)}</p>
         {problem && <p role="alert" className="text-[11px] text-red-500">{problem}</p>}
       </div>
+      <button type="button" aria-label={`Playback speed ${speed} times. Tap to change`} onClick={faster} className={`h-7 min-w-[34px] shrink-0 rounded-full px-1 text-[11px] font-extrabold tabular-nums ${mine ? 'bg-white/25 text-white' : 'bg-slate-100 text-[#0055FF]'}`}>{speed}x</button>
       <audio
         ref={audio}
         preload="none"

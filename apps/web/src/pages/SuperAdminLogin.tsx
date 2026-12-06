@@ -136,7 +136,7 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onSuccess }) =
             <div className="authaly-depth-3 flex flex-col items-center text-center mb-8">
               <div className="mb-4 flex items-center justify-center rounded-2xl bg-white/95 p-4 shadow-[0_10px_24px_-8px_rgba(13,16,23,0.18),inset_0_1px_0_rgba(255,255,255,1)] ring-1 ring-silver-200/90">
                 <img
-                  src="/brand/autar-logo.png"
+                  src="/brand/logo-256.webp"
                   alt="Authaly Logo"
                   className="h-14 sm:h-16 w-auto object-contain select-none"
                   draggable={false}

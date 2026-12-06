@@ -277,3 +277,20 @@ body {
 @keyframes authaly-pulse-bar { 50% { transform: scaleY(1.35); } }
 .authaly-wave { animation: authaly-pulse-bar 0.5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .authaly-wave { animation: none; } }
+
+/* Logo loader: five frames assemble into the logo. The small logo file keeps it fast. */
+.authaly-logo-frames { display: grid; grid-template-columns: repeat(5, 1fr); width: 112px; height: 112px; filter: drop-shadow(0 8px 14px rgba(0, 85, 255, 0.35)); }
+.authaly-logo-frames span {
+  background: url('/brand/logo-256.webp') no-repeat;
+  background-size: 500% 100%;
+  background-position: calc(var(--i) * 25%) 0;
+  opacity: 0;
+  animation: authaly-frame 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+  animation-delay: calc(var(--i) * 0.12s);
+}
+@keyframes authaly-frame {
+  0% { opacity: 0; transform: translateY(calc(-46px + var(--i) * 18px)) rotate(calc(-14deg + var(--i) * 7deg)) scale(0.5); }
+  35%, 70% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(calc(40px - var(--i) * 14px)) rotate(calc(10deg - var(--i) * 5deg)) scale(0.7); }
+}
+@media (prefers-reduced-motion: reduce) { .authaly-logo-frames span { animation: none; opacity: 1; } }

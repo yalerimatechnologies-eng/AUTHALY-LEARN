@@ -55,7 +55,7 @@ function OwnerLogin({ onReady }: { onReady: (email: string) => void }) {
   return (
     <div className="authaly-silver-stage relative flex min-h-screen items-center justify-center overflow-hidden p-4">
       <div className="authaly-glass-card-3d w-full max-w-sm space-y-5 rounded-[28px] p-6 text-[#0A0D14]">
-        <img src="/brand/autar-logo.png" alt="Authaly" className="mx-auto h-20 w-auto" />
+        <img src="/brand/logo-256.webp" alt="Authaly" className="mx-auto h-20 w-auto" />
         <div className="text-center">
           <h1 className="text-xl font-extrabold tracking-wide">Nexa Entry</h1>
           <p className="text-xs font-semibold text-slate-500">Owner maintenance</p>
@@ -219,7 +219,7 @@ function OwnerDashboard({ email, onOut }: { email: string; onOut: () => void }) 
     <div className="authaly-dash flex min-h-screen flex-col text-[#0A0D14]">
       <header className="authaly-glass-bar sticky top-0 z-20 flex h-16 items-center justify-between px-4">
         <div className="flex items-center gap-2">
-          <img src="/brand/autar-logo.png" alt="" className="h-9 w-auto" />
+          <img src="/brand/logo-256.webp" alt="" className="h-9 w-auto" />
           <span className="font-extrabold tracking-wide">Nexa Entry</span>
           <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 sm:flex"><ShieldCheck className="h-3.5 w-3.5" /> Verified</span>
         </div>

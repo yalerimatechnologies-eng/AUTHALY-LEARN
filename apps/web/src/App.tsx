@@ -13,13 +13,14 @@ import {
 import { chatEngine } from './services/chatService';
 import { ROUTES } from '@authaly/shared';
 import { OWNER_PATH } from './services/ownerService';
+import { LogoLoader } from './components/LogoLoader';
 
 // Students never download the administrator screens, which keeps their first load small.
 const SuperAdminLogin = React.lazy(() => import('./pages/SuperAdminLogin').then((m) => ({ default: m.SuperAdminLogin })));
 const SuperAdminDashboard = React.lazy(() => import('./pages/SuperAdminDashboard').then((m) => ({ default: m.SuperAdminDashboard })));
 const waiting = (
-  <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] text-sm text-[#64748B]" role="status">
-    Loading Authaly…
+  <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
+    <LogoLoader label="Loading Authaly…" />
   </div>
 );
 

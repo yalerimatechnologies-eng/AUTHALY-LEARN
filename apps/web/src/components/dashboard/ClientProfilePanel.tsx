@@ -25,6 +25,7 @@ export const ClientProfilePanel: React.FC<ClientProfilePanelProps> = ({ client, 
         <div>
           <div className="text-sm font-bold text-[#0A0D14]">{client.fullName}</div>
           <div className="text-[#64748B] break-all">{client.email}</div>
+          <div className="mt-1 font-semibold text-[#0055FF]">{client.isOnline ? 'Online now' : `Last seen ${new Date(client.lastSeenAt).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`}</div>
         </div>
         <div className="flex items-center justify-between">
           <span>Presence</span>

@@ -85,7 +85,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
           <div className="flex items-center justify-between px-4 py-4 border-b border-silver-200">
             <div className="flex items-center gap-3 overflow-hidden">
               <img
-                src="/brand/autar-logo.png"
+                src="/brand/logo-256.webp"
                 alt="Authaly"
                 className="h-8 w-8 object-contain shrink-0"
               />

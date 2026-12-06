@@ -15,6 +15,7 @@ import {
   Radio, Send, Trash2, UserCircle, Wifi, WifiOff, X,
 } from 'lucide-react';
 import { Profile } from '../components/student/Profile';
+import { LogoLoader } from '../components/LogoLoader';
 import { ChatAudio } from '../components/ChatAudio';
 import { NotificationBell } from '../components/NotificationBell';
 import { Learning, type LearningTab } from '../components/student/Learning';
@@ -221,14 +222,12 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
     <div className="flex h-screen flex-col bg-[#F8FAFC] text-[#0A0D14]" style={{ height: '100dvh' }}>
       {loading && (
         <div role="status" className="authaly-chat-bg fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 text-white">
-          <img src="/brand/autar-logo.png" alt="" className="authaly-float h-28 w-auto" />
-          <span className="h-10 w-10 animate-spin rounded-full border-4 border-white/25 border-t-white" />
-          <p className="text-sm font-semibold">{contentReady ? 'Loading your messages…' : 'Loading your classroom…'}</p>
+          <LogoLoader light label={contentReady ? 'Loading your messages…' : 'Loading your classroom…'} />
         </div>
       )}
       <header className="authaly-glass-bar sticky top-0 z-20 flex h-16 items-center justify-between gap-2 px-4">
         <div className="flex items-center gap-2">
-          <img src="/brand/autar-logo.png" alt="" className="h-10 w-auto" />
+          <img src="/brand/logo-256.webp" alt="" className="h-10 w-auto" />
           <span className="font-extrabold tracking-[0.15em]">AUTHALY</span>
         </div>
         <div className="flex items-center gap-2">
