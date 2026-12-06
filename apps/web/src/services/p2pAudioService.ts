@@ -76,8 +76,9 @@ class P2PAudioService {
     }
     // Small picture: each student receives a separate copy from this phone.
     this.cameraStream = mode === 'video'
-      ? await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15 }, facingMode: 'user' } })
+      ? await navigator.mediaDevices.getUserMedia({ video: networkLevel() === 'slow' ? { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 15 }, facingMode: 'user' } : { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 24 }, facingMode: 'user' } })
       : null;
+    this.cameraStream?.getVideoTracks().forEach((t) => { t.contentHint = 'motion'; });
     this.state.mode = mode;
     this.state.cameraOff = false;
 

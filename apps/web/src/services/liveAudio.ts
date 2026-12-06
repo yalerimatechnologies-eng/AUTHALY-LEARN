@@ -7,10 +7,21 @@ const ICE: RTCConfiguration = {
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }],
 };
 const POLL_MS = 2000;
-const VIDEO_BITS = 150_000;
+// Picture quality follows the teacher's network. A weak network keeps the picture small so the voice stays clear.
+const videoBits = () => (networkLevel() === 'slow' ? 150_000 : 400_000);
+
+// Opus settings that make speech clearer on poor networks: lost packets are repaired and silence costs no data.
+function clearVoice(sdp: string | undefined): string {
+  if (!sdp) return '';
+  return sdp.replace(/a=fmtp:(\d+) ([^\r\n]*)/g, (line, pt: string, params: string) => {
+    if (!new RegExp(`a=rtpmap:${pt} opus`, 'i').test(sdp)) return line;
+    const extra = ['useinbandfec=1', 'usedtx=1', 'stereo=0', 'maxaveragebitrate=32000'].filter((p) => !params.includes(p.split('=')[0]));
+    return `a=fmtp:${pt} ${[params, ...extra].join(';')}`;
+  });
+}
 
 export type LiveMode = 'audio' | 'video';
-export interface LiveInfo { live: boolean; sessionId?: string; mode?: LiveMode; speak?: boolean }
+export interface LiveInfo { live: boolean; sessionId?: string; mode?: LiveMode; speak?: boolean; locked?: boolean }
 
 interface Signal { id: number; student_id: string; kind: string; sdp: string | null }
 
@@ -98,11 +109,11 @@ export async function startHost(
     for (const track of outgoing.getTracks()) {
       const audio = track.kind === 'audio';
       const { sender } = pc.addTransceiver(track, { direction: audio ? 'sendrecv' : 'sendonly', streams: [outgoing] });
-      limit(sender, audio ? bitrateKbps() * 1000 : VIDEO_BITS);
+      limit(sender, audio ? bitrateKbps() * 1000 : videoBits());
     }
     await pc.setLocalDescription(await pc.createOffer());
     await gathered(pc);
-    if (!stopped && peers.get(studentId) === pc) await send(sessionId, studentId, 'offer', pc.localDescription?.sdp);
+    if (!stopped && peers.get(studentId) === pc) await send(sessionId, studentId, 'offer', clearVoice(pc.localDescription?.sdp));
   };
 
   const tick = async () => {
@@ -244,7 +255,7 @@ export function joinLive(
       }
       await peer.setLocalDescription(await peer.createAnswer());
       await gathered(peer);
-      if (!stopped && peer === pc) await send(sessionId, studentId, 'answer', peer.localDescription?.sdp);
+      if (!stopped && peer === pc) await send(sessionId, studentId, 'answer', clearVoice(peer.localDescription?.sdp));
     } catch (e) {
       onState('error', e instanceof Error ? e.message : String(e));
       reset();

@@ -11,7 +11,7 @@ import {
 } from '../services/chatService';
 import type { RecordedVoiceNote } from '../services/voiceNoteService';
 import {
-  BookOpen, Check, CheckCheck, HelpCircle, Home, Megaphone, MessageCircle, Mic, Newspaper, Pause, Play,
+  ArrowLeft, BookOpen, Check, CheckCheck, HelpCircle, Home, Megaphone, MessageCircle, Mic, Newspaper, Pause, Play,
   Radio, Send, Trash2, UserCircle, Wifi, WifiOff, X,
 } from 'lucide-react';
 import { Profile } from '../components/student/Profile';
@@ -62,7 +62,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [recSeconds, setRecSeconds] = useState(0);
   const [preview, setPreview] = useState<{ note: RecordedVoiceNote; url: string } | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   const uid = session.userId;
   const [tab, setTab] = useState<Tab>('home');
@@ -82,7 +82,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
   const [chatReady, setChatReady] = useState(false);
   const [contentReady, setContentReady] = useState(false);
   const [waitedTooLong, setWaitedTooLong] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
   const [classLive, setClassLive] = useState(false);
   const speed = useNetwork();
   const onContentReady = useCallback(() => setContentReady(true), []);
@@ -189,15 +189,22 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
     await chatEngine.sendVoiceNote(uid, note);
   };
 
-  const copy = async (m: ChatMessage) => {
-    if (!m.textContent) return;
+  const pickedMessages = thread.filter((m) => picked.includes(m.id));
+  const toggle = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]));
+  const copyPicked = async () => {
     try {
-      await navigator.clipboard.writeText(m.textContent);
-      setCopied(m.id);
-      window.setTimeout(() => setCopied(null), 1500);
+      await navigator.clipboard.writeText(pickedMessages.map((m) => m.textContent).filter(Boolean).join('\n'));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
     } catch {
       chatEngine.clearError();
     }
+  };
+  const deletePicked = () => {
+    if (!window.confirm(`Delete ${picked.length} message(s) for everyone? This cannot be undone.`)) return;
+    const ids = picked;
+    setPicked([]);
+    void chatEngine.deleteMessages(ids);
   };
 
   const quoted = (id?: string): ChatMessage | undefined => (id ? chat.messages.find((m) => m.id === id) : undefined);
@@ -253,14 +260,25 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
         )}
         <LiveRoom visible={tab === 'live'} userId={uid} onLive={setClassLive} />
         {tab === 'chat' && (
-        <>
-        <div className="flex items-center gap-3 border-b border-[#E2E8F0] bg-white px-4 py-2">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#0055FF] to-[#06122b] font-bold text-white">T</span>
-          <div className="min-w-0">
-            <h1 className="text-sm font-bold">Teacher</h1>
-            {status && <p role="status" className="text-xs text-[#0055FF]">{status}</p>}
+        <div className="fixed inset-0 z-40 mx-auto flex max-w-2xl flex-col bg-[#F8FAFC]" style={{ height: '100dvh' }}>
+        {picked.length > 0 ? (
+          <div className="flex items-center gap-1 border-b border-[#E2E8F0] bg-white px-2 py-2">
+            <button type="button" aria-label="Cancel selection" className="p-2" onClick={() => setPicked([])}><X className="h-5 w-5" /></button>
+            <span className="flex-1 text-sm font-bold">{picked.length} selected</span>
+            {picked.length === 1 && pickedMessages[0]?.status === 'sent' && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold" onClick={() => { setReplyTo(pickedMessages[0]); setPicked([]); }}>Reply</button>}
+            {pickedMessages.some((m) => m.textContent) && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold" onClick={() => void copyPicked()}>{copied ? 'Copied' : 'Copy'}</button>}
+            {pickedMessages.every((m) => m.senderRole === 'client') && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold text-red-600" onClick={deletePicked}>Delete</button>}
           </div>
-        </div>
+        ) : (
+          <div className="flex items-center gap-2 border-b border-[#E2E8F0] bg-white px-2 py-2">
+            <button type="button" aria-label="Back" className="p-2" onClick={() => setTab('home')}><ArrowLeft className="h-5 w-5" /></button>
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#0055FF] to-[#06122b] font-bold text-white">T</span>
+            <div className="min-w-0">
+              <h1 className="text-sm font-bold">Teacher</h1>
+              {status && <p role="status" className="text-xs text-[#0055FF]">{status}</p>}
+            </div>
+          </div>
+        )}
 
         {chat.lastError && (
           <div role="alert" className="flex items-center justify-between gap-3 bg-red-50 px-4 py-2 text-sm text-red-800">
@@ -290,8 +308,8 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
                 )}
                 <div className={`mb-1.5 flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                   <div
-                    onClick={() => setSelected(selected === m.id ? null : m.id)}
-                    className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${
+                    onClick={() => toggle(m.id)}
+                    className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${picked.includes(m.id) ? 'ring-4 ring-[#00C8FF]' : ''} ${
                       mine ? 'rounded-br-md bg-gradient-to-br from-[#1f6bff] to-[#0048d9] text-white' : 'rounded-bl-md bg-white text-[#0A0D14]'
                     }`}
                   >
@@ -302,7 +320,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
                       </div>
                     )}
                     {m.messageType === 'voice' ? (
-                      <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} />
+                      <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} seed={m.id} mine={mine} />
                     ) : (
                       <p className="whitespace-pre-wrap text-[15px] leading-snug">{m.textContent}</p>
                     )}
@@ -316,17 +334,6 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
                     <button type="button" onClick={() => void chatEngine.retryMessage(m.id)} className="mt-1 text-xs font-bold text-red-300">
                       Not sent. Tap to retry
                     </button>
-                  )}
-                  {selected === m.id && m.status === 'sent' && (
-                    <div className="mt-1 flex gap-1 rounded-full bg-white p-1 text-xs font-semibold shadow-lg">
-                      <button type="button" className="rounded-full px-3 py-1" onClick={() => { setReplyTo(m); setSelected(null); }}>Reply</button>
-                      {m.messageType === 'text' && (
-                        <button type="button" className="rounded-full px-3 py-1" onClick={() => void copy(m)}>{copied === m.id ? 'Copied' : 'Copy'}</button>
-                      )}
-                      {mine && (
-                        <button type="button" className="rounded-full px-3 py-1 text-red-600" onClick={() => { if (window.confirm('Delete this message for everyone? This cannot be undone.')) void chatEngine.deleteMessages([m.id]); }}>Delete</button>
-                      )}
-                    </div>
                   )}
                 </div>
               </React.Fragment>
@@ -394,7 +401,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
             </form>
           )}
         </div>
-        </>
+        </div>
         )}
       </main>
 

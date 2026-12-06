@@ -272,3 +272,8 @@ body {
   animation: authaly-sweep 1.4s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) { .authaly-skeleton { animation: none; } }
+
+/* Voice player: the bars at the playing position pulse */
+@keyframes authaly-pulse-bar { 50% { transform: scaleY(1.35); } }
+.authaly-wave { animation: authaly-pulse-bar 0.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .authaly-wave { animation: none; } }

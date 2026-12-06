@@ -35,7 +35,8 @@ export const ChatView: React.FC = () => {
   const [seconds, setSeconds] = useState(0);
   const [take, setTake] = useState<{ note: RecordedVoiceNote; url: string; to: string } | null>(null);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [copied, setCopied] = useState(false);
   const [profile, setProfile] = useState(false);
   const [managing, setManaging] = useState(false);
   const recordingFor = useRef('');
@@ -62,7 +63,7 @@ export const ChatView: React.FC = () => {
     chatEngine.setActiveRecipient(to);
     setDraft(chatEngine.getDraft(to));
     setReplyTo(null);
-    setSelected(null);
+    setPicked([]);
     setProfile(false);
   }, [to]);
 
@@ -87,6 +88,24 @@ export const ChatView: React.FC = () => {
   const suggestions = last && last.senderId !== CHAT_ADMIN_ID && !draft && !replyTo
     ? quickReplies({ text: last.textContent, voice: last.messageType === 'voice' }, 'teacher')
     : [];
+
+  const pickedMessages = conversation.filter((m) => picked.includes(m.id));
+  const toggle = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]));
+  const copyPicked = async () => {
+    try {
+      await navigator.clipboard.writeText(pickedMessages.map((m) => m.textContent).filter(Boolean).join('\n'));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      chatEngine.clearError();
+    }
+  };
+  const deletePicked = () => {
+    if (!window.confirm(`Permanently delete ${picked.length} message(s) for everyone?`)) return;
+    const ids = picked;
+    setPicked([]);
+    void chatEngine.deleteMessages(ids);
+  };
 
   const choose = (id: string) => {
     if (chat.isRecordingVoice) chatEngine.cancelVoiceRecording();
@@ -144,7 +163,7 @@ export const ChatView: React.FC = () => {
       {managing && <ChatManager clients={clients ?? []} onClose={() => setManaging(false)} />}
 
       <div className="relative flex h-[calc(100dvh-12rem)] min-h-[480px] overflow-hidden rounded-3xl bg-white shadow-lg">
-        <aside className={`min-h-0 w-full flex-col border-r border-[#E2E8F0] lg:flex lg:w-80 ${open ? 'hidden' : 'flex'}`}>
+        <aside className="flex min-h-0 w-full flex-col">
           <div className="flex items-center gap-2 p-3">
             <div className="relative min-w-0 flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -173,15 +192,25 @@ export const ChatView: React.FC = () => {
           </div>
         </aside>
 
-        <section className={`min-h-0 min-w-0 flex-1 flex-col lg:flex ${open ? 'flex' : 'hidden'}`}>
+        <section className={`${open ? 'fixed inset-0 z-50 flex' : 'hidden'} min-h-0 min-w-0 flex-col bg-white`}>
+          {picked.length > 0 ? (
+            <header className="flex items-center gap-1 border-b border-[#E2E8F0] px-2 py-2">
+              <button type="button" aria-label="Cancel selection" className="p-2" onClick={() => setPicked([])}><X className="h-5 w-5" /></button>
+              <span className="flex-1 text-sm font-bold">{picked.length} selected</span>
+              {picked.length === 1 && pickedMessages[0]?.status === 'sent' && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold" onClick={() => { setReplyTo(pickedMessages[0]); setPicked([]); }}>Reply</button>}
+              {pickedMessages.some((m) => m.textContent) && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold" onClick={() => void copyPicked()}>{copied ? 'Copied' : 'Copy'}</button>}
+              <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold text-red-600" onClick={deletePicked}>Delete</button>
+            </header>
+          ) : (
           <header className="flex items-center gap-3 border-b border-[#E2E8F0] px-3 py-2">
-            <button type="button" aria-label="Back" onClick={() => setOpen(false)} className="lg:hidden"><ArrowLeft className="h-5 w-5" /></button>
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate text-sm font-bold">{name}</h2>
-              {(typing || speaking) && <p role="status" className="text-xs text-[#0055FF]">{speaking ? 'recording audio…' : 'typing…'}</p>}
-            </div>
-            {client && <button type="button" aria-label="Student details" onClick={() => setProfile(!profile)} className="p-2"><Info className="h-5 w-5" /></button>}
-          </header>
+              <button type="button" aria-label="Back to chats" onClick={() => setOpen(false)} className="p-2"><ArrowLeft className="h-5 w-5" /></button>
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-sm font-bold">{name}</h2>
+                {(typing || speaking) && <p role="status" className="text-xs text-[#0055FF]">{speaking ? 'recording audio…' : 'typing…'}</p>}
+              </div>
+              {client && <button type="button" aria-label="Student details" onClick={() => setProfile(!profile)} className="p-2"><Info className="h-5 w-5" /></button>}
+            </header>
+          )}
 
           <div className="authaly-chat-bg min-h-0 flex-1 overflow-y-auto px-3 py-3" aria-live="polite">
             {conversation.length === 0 && (chat.connection === 'connecting' ? <RowsSkeleton rows={4} /> : <p className="py-16 text-center text-sm text-white/80">No messages yet</p>)}
@@ -193,9 +222,9 @@ export const ChatView: React.FC = () => {
                 <React.Fragment key={m.id}>
                   {newDay && <p className="mx-auto my-3 w-fit rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white">{dayLabel(m.createdAt)}</p>}
                   <div className={`mb-1.5 flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
-                    <div onClick={() => setSelected(selected === m.id ? null : m.id)} className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${mine ? 'rounded-br-md bg-gradient-to-br from-[#1f6bff] to-[#0048d9] text-white' : 'rounded-bl-md bg-white text-[#0A0D14]'}`}>
+                    <div onClick={() => toggle(m.id)} className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${picked.includes(m.id) ? 'ring-4 ring-[#00C8FF]' : ''} ${mine ? 'rounded-br-md bg-gradient-to-br from-[#1f6bff] to-[#0048d9] text-white' : 'rounded-bl-md bg-white text-[#0A0D14]'}`}>
                       {quoted && <div className="mb-1 truncate rounded-lg border-l-2 border-[#00C8FF] bg-black/10 px-2 py-1 text-xs">{preview(quoted)}</div>}
-                      {m.messageType === 'voice' ? <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} /> : <p className="whitespace-pre-wrap text-[15px] leading-snug">{m.textContent}</p>}
+                      {m.messageType === 'voice' ? <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} seed={m.id} mine={mine} /> : <p className="whitespace-pre-wrap text-[15px] leading-snug">{m.textContent}</p>}
                       <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] opacity-70">
                         <span>{time(m.createdAt)}</span>
                         {mine && m.status === 'sending' && <span aria-label="Sending">…</span>}
@@ -203,13 +232,6 @@ export const ChatView: React.FC = () => {
                       </div>
                     </div>
                     {m.status === 'failed' && <button type="button" onClick={() => void chatEngine.retryMessage(m.id)} className="mt-1 text-xs font-bold text-red-300">Not sent. Tap to retry</button>}
-                    {selected === m.id && m.status === 'sent' && (
-                      <div className="mt-1 flex gap-1 rounded-full bg-white p-1 text-xs font-semibold shadow-lg">
-                        <button type="button" className="rounded-full px-3 py-1" onClick={() => { setReplyTo(m); setSelected(null); }}>Reply</button>
-                        {m.textContent && <button type="button" className="rounded-full px-3 py-1" onClick={() => { void navigator.clipboard.writeText(m.textContent ?? ''); setSelected(null); }}>Copy</button>}
-                        <button type="button" className="rounded-full px-3 py-1 text-red-600" onClick={() => { if (window.confirm('Delete this message for everyone? This cannot be undone.')) void chatEngine.deleteMessages([m.id]); }}>Delete</button>
-                      </div>
-                    )}
                   </div>
                 </React.Fragment>
               );
@@ -255,9 +277,8 @@ export const ChatView: React.FC = () => {
               </form>
             )}
           </div>
+          {profile && client && <ClientProfilePanel client={client} onClose={() => setProfile(false)} />}
         </section>
-
-        {profile && client && <ClientProfilePanel client={client} onClose={() => setProfile(false)} />}
       </div>
     </div>
   );

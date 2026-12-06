@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Hand, LogOut, Mic, MicOff, Radio, Video, Volume2, VolumeX } from 'lucide-react';
+import { Hand, Lock, LogOut, Mic, MicOff, Radio, Video, Volume2, VolumeX } from 'lucide-react';
 import { joinLive, liveStatus, type ListenState, type Listener, type LiveInfo } from '../../services/liveAudio';
 import { getSupabaseClient } from '../../services/authService';
 import { recordVisit } from '../../services/securityService';
@@ -27,9 +27,36 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   const micTrack = useRef<MediaStreamTrack | null>(null);
   const network = useNetwork();
   const live = Boolean(info?.live);
+  const locked = Boolean(info?.live && info.locked);
   const mayTalk = Boolean(info?.speak);
 
   useEffect(() => onLive(live), [live, onLive]);
+
+  // Remember a joined class, so a locked class takes the student straight back in after leaving the app.
+  useEffect(() => {
+    if (join && info?.sessionId) {
+      try { localStorage.setItem('authaly.live.joined', JSON.stringify({ session: info.sessionId, mode: join })); } catch { /* optional */ }
+    }
+    if (info && !info.live) {
+      try { localStorage.removeItem('authaly.live.joined'); } catch { /* optional */ }
+    }
+  }, [join, info]);
+
+  useEffect(() => {
+    if (join || !locked || !info?.sessionId) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem('authaly.live.joined') ?? 'null') as { session: string; mode: 'audio' | 'video' } | null;
+      if (saved?.session === info.sessionId) setJoin(saved.mode);
+    } catch { /* optional */ }
+  }, [join, locked, info]);
+
+  // The browser can only warn: no web page can truly stop a person closing it.
+  useEffect(() => {
+    if (!join || !locked) return undefined;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [join, locked]);
 
   // Learn whether a class is on, before anyone joins.
   useEffect(() => {
@@ -178,6 +205,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
                 {micOn ? <><Mic className="h-5 w-5" /> You are speaking. Tap to mute</> : <><MicOff className="h-5 w-5" /> Teacher allows you. Tap to speak</>}
               </button>
             )}
+            {locked && <p role="status" className="rounded-xl bg-slate-100 p-3 text-xs font-semibold">Your teacher is keeping everyone in class until it ends.</p>}
             <div className="grid grid-cols-3 gap-2 text-xs font-bold">
               <button type="button" aria-pressed={handUp} disabled={state !== 'live'} onClick={() => void hand(!handUp)} className={`${key} ${handUp ? 'bg-amber-400' : 'bg-[#F1F5F9]'}`}>
                 <Hand className="h-6 w-6" />{handUp ? 'Lower hand' : 'Raise hand'}
@@ -185,9 +213,13 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
               <button type="button" aria-pressed={muted} onClick={() => setMuted(!muted)} className={`${key} bg-[#F1F5F9]`}>
                 {muted ? <VolumeX className="h-6 w-6" /> : <Volume2 className="h-6 w-6" />}{muted ? 'Sound off' : 'Sound on'}
               </button>
-              <button type="button" onClick={() => setJoin(null)} className={`${key} bg-red-600 text-white`}>
-                <LogOut className="h-6 w-6" />Leave
-              </button>
+              {locked ? (
+                <div className={`${key} bg-slate-100 text-slate-600`}><Lock className="h-6 w-6" />In class</div>
+              ) : (
+                <button type="button" onClick={() => setJoin(null)} className={`${key} bg-red-600 text-white`}>
+                  <LogOut className="h-6 w-6" />Leave
+                </button>
+              )}
             </div>
           </>
         )}
