@@ -8,7 +8,7 @@ const TIER_ICON = { free: Star, basic: Sparkles, pro: Rocket, max: Crown } as co
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Free, Basic, Pro and Max. With online payment the plan starts only after Paystack confirms it to our server.
-export const Subscription: React.FC<{ audience: Audience }> = ({ audience }) => {
+export const Subscription: React.FC<{ audience: Audience; showHistory?: boolean; onChanged?: () => void }> = ({ audience, showHistory = true, onChanged }) => {
   const [data, setData] = useState<PlanStatus | null>(null);
   const [picked, setPicked] = useState<Plan | null>(null);
   const [note, setNote] = useState('');
@@ -16,6 +16,8 @@ export const Subscription: React.FC<{ audience: Audience }> = ({ audience }) => 
   const [waiting, setWaiting] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const alive = useRef(true);
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
   useEffect(() => () => { alive.current = false; }, []);
 
   const load = useCallback(() => plansAndStatus(audience).then((d) => { if (alive.current) setData(d); return d; }, (e: Error) => { if (alive.current) setMsg({ ok: false, text: e.message }); return null; }), [audience]);
@@ -23,7 +25,7 @@ export const Subscription: React.FC<{ audience: Audience }> = ({ audience }) => 
 
   const run = async (task: () => Promise<string>) => {
     setBusy(true); setMsg(null);
-    try { setMsg({ ok: true, text: await task() }); await load(); }
+    try { setMsg({ ok: true, text: await task() }); await load(); changed.current?.(); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Something went wrong.' }); }
     finally { setBusy(false); }
   };
@@ -116,7 +118,7 @@ export const Subscription: React.FC<{ audience: Audience }> = ({ audience }) => 
         </div>
       )}
 
-      {data.history.length > 0 && (
+      {showHistory && data.history.length > 0 && (
         <div>
           <p className="text-sm font-bold">History</p>
           {data.history.map((h) => (

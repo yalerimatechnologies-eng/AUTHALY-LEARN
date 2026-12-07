@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, ChevronRight, LogOut, ShieldCheck, User } from 'lucide-react';
 import { Subscription } from '../Subscription';
+import { BillingHistory } from '../BillingHistory';
 import { errorText, updateName } from '../../services/studentService';
 import { disableFactor, enabledFactorId, startEnrolment, verifyCode } from '../../services/securityService';
 
@@ -17,6 +18,7 @@ export const Profile: React.FC<{ userId: string; name: string; email: string; on
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [billingTick, setBillingTick] = useState(0);
 
   useEffect(() => {
     enabledFactorId().then(setFactor, (e) => setMessage(errorText(e)));
@@ -63,7 +65,7 @@ export const Profile: React.FC<{ userId: string; name: string; email: string; on
         {saved && <p role="status" className="text-sm text-emerald-700">{saved}</p>}
       </form>
 
-      <Subscription audience="client" />
+      <Subscription audience="client" showHistory={false} onChanged={() => setBillingTick((t) => t + 1)} />
       <section className="authaly-glass space-y-3 p-5">
         <h2 className="flex items-center gap-2 font-bold"><ShieldCheck className="h-5 w-5 text-[#0055FF]" /> Two-factor authentication</h2>
         {factor === undefined && <p className="text-sm text-slate-600">Checking…</p>}
@@ -93,6 +95,8 @@ export const Profile: React.FC<{ userId: string; name: string; email: string; on
         )}
         {message && <p role="alert" className="text-sm text-red-700">{message}</p>}
       </section>
+
+      <BillingHistory audience="client" refreshKey={billingTick} />
 
       <button type="button" className="authaly-glass flex w-full items-center justify-center gap-2 p-4 font-bold text-red-600" onClick={onSignOut}>
         <LogOut className="h-5 w-5" /> Sign out
