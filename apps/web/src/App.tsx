@@ -37,6 +37,8 @@ function isAdminPath(path: string): boolean {
   );
 }
 
+const TeacherPortal = React.lazy(() => import('./pages/TeacherPortal').then((m) => ({ default: m.TeacherPortal })));
+const DownloadPage = React.lazy(() => import('./pages/DownloadPage').then((m) => ({ default: m.DownloadPage })));
 const OwnerPortal = React.lazy(() => import('./pages/OwnerPortal').then((m) => ({ default: m.OwnerPortal })));
 
 const MainApp: React.FC = () => {
@@ -157,6 +159,20 @@ const MainApp: React.FC = () => {
 // The owner entrance is completely separate from the student and teacher apps.
 export const App: React.FC = () => {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
+  if (path === '/teacher' || path.startsWith('/teacher/')) {
+    return (
+      <Suspense fallback={waiting}>
+        <TeacherPortal />
+      </Suspense>
+    );
+  }
+  if (path === '/download' || path === '/download/') {
+    return (
+      <Suspense fallback={waiting}>
+        <DownloadPage />
+      </Suspense>
+    );
+  }
   if (path === OWNER_PATH || path.startsWith(`${OWNER_PATH}/`)) {
     return (
       <Suspense fallback={waiting}>

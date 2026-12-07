@@ -121,4 +121,22 @@ export const FEATURES: Feature[] = [
     ['Dark theme colour editing', 'Owner colours for dark mode', 'planned', 'not tested', ''],
     ['Fonts and font families', 'Choose typefaces', 'planned', 'not tested', ''],
   ]),
+  ...area('Teachers, plans and payments', 'owner', 'Migration 021', [
+    ['Teacher sign up and sign in', 'Page at /teacher', 'built', 'sandbox', ''],
+    ['Teacher application', 'Name, phone, subject, short note', 'built', 'sandbox', ''],
+    ['Owner approves or rejects teachers', 'Teaching access only after approval', 'built', 'sandbox', ''],
+    ['Teacher dashboard: home, plan, profile', 'First version', 'built', 'sandbox', ''],
+    ['Teacher live class, chat and materials', 'Needs safe teacher-only permissions', 'planned', 'not tested', ''],
+    ['Basic and Pro plans for students and teachers', 'Owner sets name, price, days, benefits', 'built', 'sandbox', ''],
+    ['Payment reference and instructions', 'User gets a reference and pays by the owner instructions', 'built', 'sandbox', ''],
+    ['Owner confirms or rejects payments', 'Plan starts only after confirmation; renewals stack', 'built', 'sandbox', ''],
+    ['Card payment by a payment company', 'Needs a payment account and a server webhook', 'planned', 'not tested', 'External service'],
+    ['Paid-only access to features', 'Switch on later so nobody is locked out by surprise', 'planned', 'not tested', ''],
+  ]),
+  ...area('Download page', 'public', 'GitHub releases', [
+    ['Download page at /download', 'Animated 3D page', 'built', 'sandbox', ''],
+    ['Live release bar from GitHub', 'Version, date, size, downloads', 'built', 'sandbox', 'Needs a public repository or release'],
+    ['Android download button', 'Works only when a release has an .apk file', 'partial', 'sandbox', 'Android file not published yet'],
+    ['Update check', 'Compares the newest release with version 3.1', 'built', 'sandbox', ''],
+  ]),
 ];

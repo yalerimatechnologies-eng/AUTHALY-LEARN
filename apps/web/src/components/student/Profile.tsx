@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, ChevronRight, LogOut, ShieldCheck, User } from 'lucide-react';
+import { Subscription } from '../Subscription';
 import { errorText, updateName } from '../../services/studentService';
 import { disableFactor, enabledFactorId, startEnrolment, verifyCode } from '../../services/securityService';
 
@@ -62,6 +63,7 @@ export const Profile: React.FC<{ userId: string; name: string; email: string; on
         {saved && <p role="status" className="text-sm text-emerald-700">{saved}</p>}
       </form>
 
+      <Subscription audience="client" />
       <section className="authaly-glass space-y-3 p-5">
         <h2 className="flex items-center gap-2 font-bold"><ShieldCheck className="h-5 w-5 text-[#0055FF]" /> Two-factor authentication</h2>
         {factor === undefined && <p className="text-sm text-slate-600">Checking…</p>}

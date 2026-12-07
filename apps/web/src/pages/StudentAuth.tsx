@@ -207,7 +207,8 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
           </div>
         )}
       </div>
-      <p className="mt-6 text-center text-xs text-white/80">Powered by Yalerima Technologies Limited</p>
+      <p className="mt-5 flex justify-center gap-4 text-xs font-semibold text-white"><a href="/download" className="underline">Get the app</a><a href="/teacher" className="underline">Teacher sign in</a></p>
+      <p className="mt-3 text-center text-xs text-white/80">Powered by Yalerima Technologies Limited</p>
     </main>
   );
 };
