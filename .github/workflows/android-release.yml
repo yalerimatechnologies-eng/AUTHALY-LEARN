@@ -45,6 +45,7 @@ jobs:
           npx cap add android
           npx cap sync android
           ../../scripts/android/patch-android.sh "${{ steps.v.outputs.name }}"
+          ../../scripts/android/make-icons.sh
       - name: Build release APK
         working-directory: apps/web/android
         run: ./gradlew assembleRelease --no-daemon
