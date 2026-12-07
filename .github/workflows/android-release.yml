@@ -38,6 +38,8 @@ jobs:
         run: |
           npm install
           npm run build:web
+      - name: Install image tool
+        run: command -v convert >/dev/null || command -v magick >/dev/null || (sudo apt-get update -y && sudo apt-get install -y imagemagick)
       - name: Create the Android project
         working-directory: apps/web
         run: |
