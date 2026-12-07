@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BellRing, BookOpen, CheckCircle2, Download, ExternalLink, Globe, Layers, Mic, RefreshCw, ShieldCheck, Smartphone, Sparkles, Video } from 'lucide-react';
 import { APP_VERSION } from '../appVersion';
-import { fetchLatestRelease, isNewer, type ReleaseResult } from '../services/releaseService';
+import { fetchLatestRelease, isCompatible, isNewer, logReleaseEvent, type ReleaseResult } from '../services/releaseService';
 import { LogoLoader } from '../components/LogoLoader';
 
 const FEATURES: Array<[string, string, React.ElementType]> = [
@@ -28,10 +28,11 @@ export const DownloadPage: React.FC = () => {
     setBusy(false);
     return r;
   }, []);
-  useEffect(() => { void load(false); }, [load]);
+  useEffect(() => { void load(false).then((r) => { if (r.kind === 'error') logReleaseEvent('check_fail', null, r.reason); }); }, [load]);
 
   const check = async () => {
     const r = await load(true);
+    if (r.kind === 'error') logReleaseEvent('check_fail', null, r.reason); else logReleaseEvent('check', r.kind === 'ok' ? r.release : null);
     if (r.kind === 'ok') setChecked(isNewer(r.release) ? `Update available: ${r.release.tag}. Tap Download.` : `You already have the newest version (${APP_VERSION}).`);
     else if (r.kind === 'none') setChecked('No release has been published yet.');
     else setChecked(r.reason);
@@ -49,6 +50,7 @@ export const DownloadPage: React.FC = () => {
 
   const apk = result?.kind === 'ok' ? result.release.apk : null;
   const update = result?.kind === 'ok' && isNewer(result.release);
+  const compatible = result?.kind === 'ok' ? isCompatible(result.release) : true;
 
   return (
     <div className="dl-page">
@@ -71,7 +73,7 @@ export const DownloadPage: React.FC = () => {
 
           <div className="flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
             {apk ? (
-              <a href={apk.url} download className="dl-cta flex min-h-[56px] items-center justify-center gap-3 px-8 text-base font-extrabold text-white">
+              <a href={apk.url} download onClick={() => { if (result?.kind === 'ok') logReleaseEvent(compatible ? 'download_start' : 'incompatible', result.release); }} className="dl-cta flex min-h-[56px] items-center justify-center gap-3 px-8 text-base font-extrabold text-white">
                 <Download className="h-5 w-5" /> {update ? `Update to ${result.kind === 'ok' ? result.release.tag : ''}` : 'Download for Android'}
               </a>
             ) : (
@@ -83,6 +85,7 @@ export const DownloadPage: React.FC = () => {
               <RefreshCw className={`h-5 w-5 ${busy ? 'animate-spin' : ''}`} /> Check for updates
             </button>
           </div>
+          {!compatible && result?.kind === 'ok' && <p role="alert" className="text-sm font-semibold text-amber-300">This version needs Android {result.release.minAndroid} or newer (API level). Your phone may be too old.</p>}
           {checked && <p role="status" className="flex items-center justify-center gap-2 text-sm font-semibold text-cyan-200 lg:justify-start"><CheckCircle2 className="h-4 w-4" /> {checked}</p>}
           <p className="text-xs text-slate-400">The Android file is published on GitHub by Yalerima Technologies. You may need to allow installs from your browser the first time.</p>
         </section>
@@ -112,20 +115,29 @@ export const DownloadPage: React.FC = () => {
 
       <section className="relative z-10 mx-auto max-w-6xl px-5" aria-label="Latest release">
         <div className="dl-flat flex flex-col gap-2 px-4 py-3 text-sm sm:flex-row sm:items-center sm:gap-6">
-          <span className="flex items-center gap-2 font-extrabold tracking-wide text-emerald-300"><span className="dl-live-dot" /> LIVE FROM GITHUB</span>
+          <span className="flex items-center gap-2 font-extrabold tracking-wide text-emerald-300"><span className="dl-live-dot" /> {result?.kind === 'ok' && result.release.source === 'manifest' ? 'LIVE FROM AUTHALY RELEASES' : 'LIVE FROM GITHUB'}</span>
           {result === null && <span className="dl-skel h-4 w-56" role="status" aria-label="Loading release" />}
           {result?.kind === 'ok' && (
             <>
               <span className="font-bold text-white">Latest release {result.release.tag}</span>
               {result.release.publishedAt && <span className="text-slate-300">Published {new Date(result.release.publishedAt).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}</span>}
-              {result.release.apk ? <span className="text-slate-300">{size(result.release.apk.size)} · {result.release.apk.downloads} downloads</span> : <span className="text-amber-300">No Android file attached yet</span>}
-              <a href={result.release.pageUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-bold text-cyan-300 sm:ml-auto">Release notes <ExternalLink className="h-3.5 w-3.5" /></a>
+              {result.release.apk ? <span className="text-slate-300">{result.release.apk.size > 0 ? size(result.release.apk.size) : ''}{result.release.apk.downloads !== null ? ` · ${result.release.apk.downloads} downloads` : ''}</span> : <span className="text-amber-300">No Android file attached yet</span>}
+              {result.release.pageUrl && <a href={result.release.pageUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-bold text-cyan-300 sm:ml-auto">Release notes <ExternalLink className="h-3.5 w-3.5" /></a>}
             </>
           )}
           {result?.kind === 'none' && <span className="text-slate-300">No release has been published yet. This page will show it as soon as one is.</span>}
           {result?.kind === 'error' && <span className="text-amber-300">{result.reason}</span>}
         </div>
       </section>
+
+      {result?.kind === 'ok' && (result.release.notes || result.release.sha256) && (
+        <section className="relative z-10 mx-auto max-w-6xl px-5 pt-4" aria-label="Release details">
+          <div className="dl-card space-y-2 text-sm text-slate-200">
+            {result.release.notes && <><h2 className="font-extrabold text-white">What is new in {result.release.tag}</h2><p className="whitespace-pre-line">{result.release.notes}</p></>}
+            {result.release.sha256 && <p className="break-all text-xs text-slate-400">SHA-256 checksum of the file: <span className="select-all font-mono text-slate-200">{result.release.sha256}</span></p>}
+          </div>
+        </section>
+      )}
 
       <section className="relative z-10 mx-auto max-w-6xl px-5 py-14" aria-label="Features">
         <h2 className="mb-8 text-center text-2xl font-black text-white sm:text-3xl">Made for learning</h2>

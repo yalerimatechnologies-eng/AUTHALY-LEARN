@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import {
-  adminSubscriptions, adminTeacherApplications, naira, ownerInstructionsSave, ownerPlanSave, ownerPlansGet, subscriptionDecide, teacherDecide,
+  adminSubscriptions, adminTeacherApplications, naira, ownerInstructionsSave, ownerOnlineSave, ownerPlanSave, ownerPlansGet, subscriptionDecide, teacherDecide,
   type ApplicationRow, type OwnerPlan, type PaymentRow,
 } from '../../services/billingService';
 
@@ -56,6 +56,9 @@ export const OwnerPayments: React.FC = () => {
   const [filter, setFilter] = useState('pending');
   const [plans, setPlans] = useState<OwnerPlan[]>([]);
   const [instr, setInstr] = useState('');
+  const [online, setOnline] = useState(false);
+  const [pubKey, setPubKey] = useState('');
+  const [recent, setRecent] = useState<Array<{ reference: string; outcome: string; at: string }>>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = useCallback(async (f: string) => {
@@ -65,7 +68,7 @@ export const OwnerPayments: React.FC = () => {
   }, []);
   useEffect(() => { void load(filter); }, [filter, load]);
   useEffect(() => {
-    ownerPlansGet().then((r) => { setPlans(r.plans); setInstr(r.instructions); }, (e) => setMsg({ ok: false, text: say(e) }));
+    ownerPlansGet().then((r) => { setPlans(r.plans); setInstr(r.instructions); setOnline(r.online); setPubKey(r.publicKey); setRecent(r.recent); }, (e) => setMsg({ ok: false, text: say(e) }));
   }, []);
 
   const decide = async (r: PaymentRow, approve: boolean) => {
@@ -102,6 +105,27 @@ export const OwnerPayments: React.FC = () => {
             )}
           </div>
         ))}
+      </section>
+
+      <section className={box} aria-label="Online payment">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="font-bold">Online payment (Paystack)</h3>
+          <button type="button" role="switch" aria-checked={online} aria-label="Online payment switch" onClick={() => setOnline(!online)}
+            className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${online ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+            <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${online ? 'left-7' : 'left-1'}`} />
+          </button>
+        </div>
+        <p className="text-xs text-slate-500">Switch this on only after the webhook is set up and tested. While it is off, people pay by bank transfer and you confirm each payment by hand. The secret key is never put here. It lives only inside Supabase.</p>
+        <label className="block text-sm font-semibold">Public key
+          <input className={field} value={pubKey} onChange={(e) => setPubKey(e.target.value)} placeholder="pk_live_..." autoComplete="off" />
+        </label>
+        <button type="button" onClick={() => void ownerOnlineSave(online, pubKey).then(() => setMsg({ ok: true, text: online ? 'Online payment is ON.' : 'Online payment is OFF.' }), (e) => setMsg({ ok: false, text: say(e) }))} className="min-h-[46px] rounded-xl bg-[#0055FF] px-5 text-sm font-bold text-white">Save payment switch</button>
+        {recent.length > 0 && (
+          <div className="text-xs text-slate-600">
+            <p className="font-bold">Latest messages from Paystack</p>
+            {recent.map((r) => <p key={r.reference + r.at} className="border-t border-silver-200 py-1">{r.reference} · <b>{r.outcome}</b> · {new Date(r.at).toLocaleString()}</p>)}
+          </div>
+        )}
       </section>
 
       <section className={box} aria-label="Payment details">
