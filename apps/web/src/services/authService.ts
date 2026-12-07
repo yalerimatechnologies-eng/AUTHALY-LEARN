@@ -1,3 +1,4 @@
+import { siteOrigin } from './siteOrigin';
 import {
   createAuthalyClient,
   SUPABASE_PROJECT_URL,
@@ -352,7 +353,7 @@ export async function registerStudent(
   const { data, error } = await client.auth.signUp({
     email: mail,
     password,
-    options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/` },
+    options: { data: { full_name: name }, emailRedirectTo: `${siteOrigin()}/` },
   });
   if (error) {
     throw new AuthalyError('AUTH_FAILED', authMessage(error, 'Registration failed. Please try again.'));

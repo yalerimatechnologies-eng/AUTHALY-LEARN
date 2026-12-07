@@ -1,3 +1,4 @@
+import { siteOrigin } from './siteOrigin';
 import { getSupabaseClient } from './authService';
 
 function db() {
@@ -27,7 +28,7 @@ export async function teacherRegister(fullName: string, email: string, password:
   if (name.length < 2 || name.length > 80) throw new Error('Enter your full name.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) throw new Error('Enter a valid email address.');
   if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) throw new Error('Use at least 8 characters with letters and a number.');
-  const { data, error } = await db().auth.signUp({ email: mail, password, options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/teacher` } });
+  const { data, error } = await db().auth.signUp({ email: mail, password, options: { data: { full_name: name }, emailRedirectTo: `${siteOrigin()}/teacher` } });
   if (error) throw new Error(friendly(error.message));
   if (!data.session && data.user?.identities?.length === 0) throw new Error('This email may already be registered. Sign in instead.');
   return { needsEmailConfirmation: !data.session };
