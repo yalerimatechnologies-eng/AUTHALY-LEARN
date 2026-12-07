@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, Megaphone, X } from 'lucide-react';
 import { listenLive, myBroadcasts, postFileUrl, type Post } from '../services/noticeService';
+import { showAlert } from '../services/alerts';
 
 const SEEN = 'authaly.posts.seen';
 const when = (iso: string) => new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -27,7 +28,14 @@ export const BroadcastCenter: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(() => { try { return localStorage.getItem(SEEN) ?? ''; } catch { return ''; } });
 
-  const load = useCallback(() => { myBroadcasts().then(setPosts, () => undefined); }, []);
+  const known = useRef<Set<string> | null>(null);
+  const load = useCallback(() => {
+    myBroadcasts().then((list) => {
+      if (known.current) list.filter((p) => !known.current?.has(p.id)).forEach((p) => showAlert(p.title, p.body || 'New update from Authaly', `post-${p.id}`));
+      known.current = new Set(list.map((p) => p.id));
+      setPosts(list);
+    }, () => undefined);
+  }, []);
   useEffect(() => {
     load();
     const timer = window.setInterval(load, 120000);

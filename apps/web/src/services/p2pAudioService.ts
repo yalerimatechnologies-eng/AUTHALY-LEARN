@@ -1,5 +1,7 @@
 import { networkLevel } from './network';
 import { startHost } from './liveAudio';
+import { currentPerson, VideoRoom } from './videoRoom';
+import { getSupabaseClient } from './authService';
 import { enterQuiet, leaveQuiet } from './quiet';
 import { recordBroadcastSession } from './broadcastHistoryService';
 import { recordAuditEvent } from './auditService';
@@ -42,6 +44,7 @@ class P2PAudioService {
   private analyser: AnalyserNode | null = null;
   private levelInterval: number | null = null;
   private stopHost: (() => Promise<void>) | null = null;
+  private room: VideoRoom | null = null;
   private quiet = false;
   private broadcastStartedAt: string | null = null;
   private peakPeerCount = 0;
@@ -63,11 +66,51 @@ class P2PAudioService {
     return this.cameraStream;
   }
 
+  /** The live video room while a video class is on (everyone sees everyone). */
+  public getRoom(): VideoRoom | null {
+    return this.room;
+  }
+
   public toggleCamera(): void {
     if (!this.cameraStream) return;
     this.state.cameraOff = !this.state.cameraOff;
     this.cameraStream.getVideoTracks().forEach((t) => { t.enabled = !this.state.cameraOff; });
+    if (this.room) void this.room.setCamera(!this.state.cameraOff);
     this.notify();
+  }
+
+  // A video class is a room where every person can be seen and heard. Audio classes keep the lighter one-to-many path.
+  private async startRoom(): Promise<() => Promise<void>> {
+    const { client } = getSupabaseClient();
+    if (!client) throw new Error('Supabase is not configured.');
+    const begun = await client.rpc('live_begin', { p_mode: 'video' });
+    if (begun.error) throw new Error(begun.error.message);
+    const sessionId = begun.data as string;
+    const who = await currentPerson();
+    const room = new VideoRoom({
+      sessionId,
+      self: { id: who.id, name: who.name, role: 'admin', camera: true, mic: true, soundOnly: false },
+      audio: this.processedStream?.getAudioTracks()[0] ?? null,
+      video: this.cameraStream?.getVideoTracks()[0] ?? null,
+    });
+    await room.start();
+    this.room = room;
+    room.onChange(() => {
+      const n = room.connectedCount();
+      if (n !== this.state.activePeerCount) {
+        this.state.activePeerCount = n;
+        this.peakPeerCount = Math.max(this.peakPeerCount, n);
+        this.notify();
+      }
+    });
+    const ping = window.setInterval(() => { void client.rpc('live_ping', { p_live: true }); }, 3000);
+    void client.rpc('live_ping', { p_live: true });
+    return async () => {
+      window.clearInterval(ping);
+      room.leave();
+      this.room = null;
+      await client.rpc('live_ping', { p_live: false });
+    };
   }
 
   public async startBroadcast(mode: 'audio' | 'video' = 'audio'): Promise<void> {
@@ -182,7 +225,8 @@ class P2PAudioService {
     try {
       await this.audioContext.resume();
       this.peakPeerCount = 0;
-      this.stopHost = await startHost(
+      if (mode === 'video') this.stopHost = await this.startRoom();
+      else this.stopHost = await startHost(
         this.processedStream,
         this.cameraStream?.getVideoTracks()[0] ?? null,
         () => this.state.audioBitrateKbps,
@@ -241,6 +285,7 @@ class P2PAudioService {
       });
     }
     this.state.isMuted = nextMuted;
+    this.room?.setMic(!nextMuted);
     if (nextMuted) {
       this.state.audioLevel = 0;
     }

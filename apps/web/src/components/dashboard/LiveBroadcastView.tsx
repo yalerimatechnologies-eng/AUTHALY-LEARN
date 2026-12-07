@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Gauge, Lock, LockOpen, Mic, MicOff, Radio, Square, Users, Video, VideoOff } from 'lucide-react';
 import { getSupabaseClient } from '../../services/authService';
 import { type P2PAudioBroadcastState, p2pAudio } from '../../services/p2pAudioService';
@@ -6,6 +6,7 @@ import { formatDuration } from '../../services/bandwidthMonitor';
 import { useNetwork } from '../../services/network';
 import type { LiveMode } from '../../services/liveAudio';
 import { RaisedHands } from './RaisedHands';
+import { VideoRoomView } from '../live/VideoRoomView';
 
 interface LiveBroadcastViewProps {
   audioState: P2PAudioBroadcastState;
@@ -18,19 +19,15 @@ export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({ audioState
   const [now, setNow] = useState(Date.now());
   const [locked, setLocked] = useState(false);
   const [lockProblem, setLockProblem] = useState('');
-  const preview = useRef<HTMLVideoElement | null>(null);
   const network = useNetwork();
   const on = audioState.isBroadcasting;
+  const room = on && audioState.mode === 'video' ? p2pAudio.getRoom() : null;
 
   useEffect(() => {
     if (!on) return undefined;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [on]);
-
-  useEffect(() => {
-    if (preview.current) preview.current.srcObject = p2pAudio.previewStream();
-  }, [on, audioState.mode]);
 
   useEffect(() => {
     if (!on) setLocked(false);
@@ -97,19 +94,15 @@ export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({ audioState
           <span className="font-mono">{formatDuration(Math.max(0, Math.floor((now - (audioState.startedAt ?? now)) / 1000)))}</span>
           <span className="flex items-center gap-1"><Users className="h-4 w-4" /> {audioState.activePeerCount}</span>
         </div>
-        {audioState.mode === 'video' && (
-          <video ref={preview} autoPlay muted playsInline className="aspect-[4/3] w-full -scale-x-100 rounded-2xl bg-black object-cover">
-            <track kind="captions" />
-          </video>
-        )}
-        <div className="h-2.5 overflow-hidden rounded-full bg-slate-200" aria-label="Microphone level">
+        {room && <VideoRoomView room={room} leaveLabel="End" onLeave={() => { if (window.confirm('End the live class?')) void onToggleBroadcast(); }} />}
+        {!room && <div className="h-2.5 overflow-hidden rounded-full bg-slate-200" aria-label="Microphone level">
           <div className="h-full bg-gradient-to-r from-[#0055FF] to-[#00C8FF]" style={{ width: `${audioState.audioLevel}%` }} />
-        </div>
+        </div>}
         <button type="button" aria-pressed={locked} onClick={() => void toggleLock()} className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold ${locked ? 'bg-[#06080C] text-white' : 'bg-white'}`}>
           {locked ? <><Lock className="h-5 w-5" /> Students cannot leave until you end the class</> : <><LockOpen className="h-5 w-5" /> Keep students in class</>}
         </button>
         {lockProblem && <p role="alert" className="text-xs text-red-700">{lockProblem}</p>}
-        <div className="grid grid-cols-4 gap-2">
+        {!room && <div className="grid grid-cols-4 gap-2">
           <button type="button" aria-pressed={audioState.isMuted} onClick={() => p2pAudio.toggleMute()} className={`${key} ${audioState.isMuted ? 'bg-amber-400' : 'bg-white'}`}>
             {audioState.isMuted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}{audioState.isMuted ? 'Muted' : 'Mic on'}
           </button>
@@ -122,7 +115,7 @@ export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({ audioState
           <button type="button" onClick={() => { if (window.confirm('End the live class?')) void onToggleBroadcast(); }} className={`${key} bg-red-600 text-white`}>
             <Square className="h-6 w-6" />End
           </button>
-        </div>
+        </div>}
       </div>
       <RaisedHands />
     </div>

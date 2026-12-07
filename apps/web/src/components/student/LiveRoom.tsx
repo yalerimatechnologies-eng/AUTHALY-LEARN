@@ -6,6 +6,9 @@ import { joinLive, liveStatus, type ListenState, type Listener, type LiveInfo } 
 import { getSupabaseClient } from '../../services/authService';
 import { recordVisit } from '../../services/securityService';
 import { useNetwork } from '../../services/network';
+import { currentPerson, VideoRoom } from '../../services/videoRoom';
+import { getLocalMedia } from '../../services/liveMedia';
+import { VideoRoomView } from '../live/VideoRoomView';
 
 const LABELS: Record<ListenState, string> = {
   waiting: 'Waiting for the class…',
@@ -29,6 +32,9 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   const listener = useRef<Listener | null>(null);
   const micTrack = useRef<MediaStreamTrack | null>(null);
   const network = useNetwork();
+  const [room, setRoom] = useState<VideoRoom | null>(null);
+  const visited = useRef(false);
+  const videoClass = info?.mode === 'video';
   const live = Boolean(info?.live);
   const locked = Boolean(info?.live && info.locked);
   const mayTalk = Boolean(info?.speak);
@@ -84,6 +90,53 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     return () => window.clearInterval(timer);
   }, [join]);
 
+  // A video class is a room where everyone sees everyone. This replaces the one-way picture.
+  useEffect(() => {
+    if (!join || !videoClass) return undefined;
+    const check = () => void liveStatus().then(setInfo, () => undefined);
+    const timer = window.setInterval(check, 5000);
+    return () => window.clearInterval(timer);
+  }, [join, videoClass]);
+
+  useEffect(() => {
+    if (!join || !videoClass || !info?.sessionId) return undefined;
+    let r: VideoRoom | null = null;
+    let off = false;
+    visited.current = false;
+    setState('connecting');
+    void (async () => {
+      try {
+        const [who, media] = await Promise.all([currentPerson(), getLocalMedia(join === 'video')]);
+        if (media.audio) media.audio.enabled = false; // students join muted, and tap to speak
+        r = new VideoRoom({
+          sessionId: info.sessionId as string,
+          self: { id: who.id, name: who.name, role: 'student', camera: Boolean(media.video), mic: false, soundOnly: join === 'audio' },
+          audio: media.audio, video: media.video,
+        });
+        r.onChange(() => {
+          if (r && !visited.current && r.connectedCount() > 0) {
+            visited.current = true;
+            setState('live');
+            recordVisit(true).catch((e) => console.warn('[authaly:attendance]', e));
+          }
+        });
+        await r.start();
+        if (off) { r.leave(); return; }
+        setRoom(r);
+        setDetail(media.problem);
+      } catch (e) {
+        setState('error');
+        setDetail(e instanceof Error ? e.message : 'Could not join the class.');
+      }
+    })();
+    return () => {
+      off = true;
+      r?.leave();
+      setRoom(null);
+      setState('waiting');
+    };
+  }, [join, videoClass, info?.sessionId]);
+
   const stopMic = () => {
     listener.current?.setMic(null);
     micTrack.current?.stop();
@@ -121,7 +174,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   }, [info, join]);
 
   useEffect(() => {
-    if (!join) return undefined;
+    if (!join || videoClass) return undefined;
     const el = player.current;
     const current = joinLive(
       userId,
@@ -148,7 +201,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
       setMuted(false);
       setBlocked(false);
     };
-  }, [join, userId]);
+  }, [join, userId, videoClass]);
 
   const toggleMic = async () => {
     if (micOn) return stopMic();
@@ -217,7 +270,11 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
             )}
           </>
         )}
-        <video ref={player} autoPlay playsInline muted={muted} hidden={!showVideo || !live} className="aspect-[4/3] w-full rounded-2xl bg-black object-cover">
+        {join && videoClass && room && live && (
+          <VideoRoomView room={room} leaveLabel={locked ? 'In class' : 'Leave'} onLeave={() => { if (locked) setDetail('Your teacher is keeping everyone in class until it ends.'); else setJoin(null); }}
+            cameraSource={async () => (await getLocalMedia(true)).video} />
+        )}
+        <video ref={player} autoPlay playsInline muted={muted} hidden={!showVideo || !live || videoClass} className="aspect-[4/3] w-full rounded-2xl bg-black object-cover">
           <track kind="captions" />
         </video>
         {detail && <p role="alert" className="text-xs text-red-700">{detail}</p>}
@@ -237,7 +294,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
           </div>
         )}
 
-        {join && (
+        {join && !videoClass && (
           <>
             {blocked && <button type="button" className={primary} onClick={() => void player.current?.play().then(() => setBlocked(false))}>Tap to hear the class</button>}
             {mayTalk && (

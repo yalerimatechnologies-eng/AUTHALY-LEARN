@@ -1,3 +1,4 @@
+import { showAlert } from './alerts';
 import { getSupabaseClient } from './authService';
 import { networkLevel } from './network';
 import { voiceNoteRecorder, describeMicError, type RecordedVoiceNote } from './voiceNoteService';
@@ -369,8 +370,10 @@ class ChatService {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (payload) => {
         const row = payload.new as ChatMessageRow;
         if (!row || row.deleted_at) return;
-        this.mergeMessages([this.mapRow(row)]);
+        const incoming = this.mapRow(row);
+        this.mergeMessages([incoming]);
         this.scheduleUnreadRefresh();
+        if (incoming.senderId !== me.uid) showAlert(incoming.senderName, incoming.messageType === 'text' ? incoming.textContent ?? 'New message' : 'Voice message', `chat-${incoming.threadId}`);
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_messages' }, (payload) => {
         const row = payload.new as ChatMessageRow;

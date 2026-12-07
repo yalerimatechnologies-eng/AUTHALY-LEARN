@@ -1,0 +1,357 @@
+// Live video class where everybody can see and hear everybody.
+// Every person connects straight to every other person (a "mesh"). The database only carries the hello and the
+// network handshake, through one small live channel. The board travels over the same private links as the video.
+// Honest limits: a mesh suits small classes. Each added person adds load to every phone, so picture quality drops
+// automatically as the room fills, and later joiners may be asked to use sound only.
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { getSupabaseClient } from './authService';
+import { networkLevel } from './network';
+
+export type RoomRole = 'admin' | 'teacher' | 'student';
+export interface Person { id: string; name: string; role: RoomRole; camera: boolean; mic: boolean; soundOnly: boolean }
+export interface Tile { person: Person; self: boolean; stream: MediaStream | null; link: RTCPeerConnectionState | 'self' }
+export interface BoardMessage { k: string; [key: string]: unknown }
+
+export const MAX_VIDEO = 6;
+export const privileged = (r: RoomRole) => r === 'admin' || r === 'teacher';
+
+// Optional relay servers for networks that block direct links (many mobile networks do).
+// Set VITE_TURN_URL, VITE_TURN_USER and VITE_TURN_PASS when you have a TURN service.
+function iceServers(): RTCIceServer[] {
+  const list: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+  const url = env.VITE_TURN_URL;
+  if (url) list.push({ urls: url.split(',').map((u) => u.trim()), username: env.VITE_TURN_USER ?? '', credential: env.VITE_TURN_PASS ?? '' });
+  return list;
+}
+
+type Wire = { t: 'hello' | 'offer' | 'answer' | 'ice' | 'bye' | 'state'; from: string; to?: string; reply?: boolean; d?: unknown };
+interface Link {
+  id: string;
+  pc: RTCPeerConnection;
+  polite: boolean;
+  making: boolean;
+  stream: MediaStream;
+  channel: RTCDataChannel;
+  sendersVideo: RTCRtpSender | null;
+  lostAt: number;
+}
+
+export interface RoomOptions { sessionId: string; self: Person; audio: MediaStreamTrack | null; video: MediaStreamTrack | null; onNotice?: (text: string) => void }
+
+export class VideoRoom {
+  private readonly opts: RoomOptions;
+  private readonly links = new Map<string, Link>();
+  private readonly people = new Map<string, Person>();
+  private readonly listeners = new Set<() => void>();
+  private readonly boardListeners = new Set<(from: Person, m: BoardMessage) => void>();
+  private readonly boardOpenListeners = new Set<() => void>();
+  private channel: RealtimeChannel | null = null;
+  private clientRef: SupabaseClient | null = null;
+  private audioTrack: MediaStreamTrack | null;
+  private videoTrack: MediaStreamTrack | null;
+  private localMedia: MediaStream | null = null;
+  private saver = false;
+  private stopped = false;
+  private timers: number[] = [];
+  private bytes = 0;
+  private lastBytes = new Map<string, number>();
+  private me: Person;
+  /** Whether students may draw on the board. Only an administrator or teacher can change it. */
+  public studentsMayDraw = false;
+  public boardOpen = false;
+  public notice = '';
+
+  constructor(opts: RoomOptions) {
+    this.opts = opts;
+    this.me = { ...opts.self, camera: Boolean(opts.video), mic: Boolean(opts.audio) };
+    this.audioTrack = opts.audio;
+    this.videoTrack = opts.video;
+    this.localMedia = opts.video ? new MediaStream([opts.video]) : null;
+    this.saver = networkLevel() === 'slow';
+    this.people.set(this.me.id, this.me);
+  }
+
+  // ---------- public ----------
+  get self(): Person { return this.me; }
+  get dataSaver(): boolean { return this.saver; }
+  get usedBytes(): number { return this.bytes; }
+
+  onChange(fn: () => void): () => void { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
+  onBoard(fn: (from: Person, m: BoardMessage) => void): () => void { this.boardListeners.add(fn); return () => { this.boardListeners.delete(fn); }; }
+  onBoardOpen(fn: () => void): () => void { this.boardOpenListeners.add(fn); return () => { this.boardOpenListeners.delete(fn); }; }
+
+  tiles(): Tile[] {
+    const out: Tile[] = [{ person: this.me, self: true, stream: this.localMedia, link: 'self' }];
+    this.people.forEach((p, id) => {
+      if (id === this.me.id) return;
+      const link = this.links.get(id);
+      out.push({ person: p, self: false, stream: link?.stream ?? null, link: link?.pc.connectionState ?? 'new' });
+    });
+    return out;
+  }
+  connectedCount(): number { return [...this.links.values()].filter((l) => l.pc.connectionState === 'connected').length; }
+  personById(id: string): Person | undefined { return this.people.get(id); }
+  mayDraw(p: Person): boolean { return privileged(p.role) || this.studentsMayDraw; }
+
+  async start(): Promise<void> {
+    const { client, configError } = getSupabaseClient();
+    if (!client) throw new Error(configError ?? 'Supabase is not configured.');
+    this.clientRef = client;
+    const ch = client.channel(`authaly-room-${this.opts.sessionId}`, { config: { broadcast: { self: false } } });
+    ch.on('broadcast', { event: 'w' }, ({ payload }) => { const m = payload as Wire | null; if (m) void this.onWire(m); });
+    await new Promise<void>((resolve, reject) => {
+      const t = window.setTimeout(() => reject(new Error('Could not reach the class. Check your internet.')), 12000);
+      ch.subscribe((status: string) => {
+        if (status === 'SUBSCRIBED') { window.clearTimeout(t); resolve(); }
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { window.clearTimeout(t); reject(new Error('Could not reach the class. Check your internet.')); }
+      });
+    });
+    this.channel = ch;
+    this.wire({ t: 'hello', from: this.me.id, d: this.me });
+    // Everyone is told once about the room size, so late joiners on a full room start with sound only.
+    this.timers.push(window.setTimeout(() => this.settle(), 1800));
+    this.timers.push(window.setInterval(() => void this.measure(), 4000));
+    this.timers.push(window.setInterval(() => this.sweep(), 5000));
+    window.addEventListener('pagehide', this.bye);
+    this.emit();
+  }
+
+  leave(): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    this.bye();
+    window.removeEventListener('pagehide', this.bye);
+    this.timers.forEach((t) => { window.clearTimeout(t); window.clearInterval(t); });
+    this.links.forEach((l) => { l.channel.close(); l.pc.close(); });
+    this.links.clear();
+    if (this.channel && this.clientRef) void this.clientRef.removeChannel(this.channel);
+    this.channel = null;
+    this.listeners.clear();
+    this.boardListeners.clear();
+  }
+
+  setMic(on: boolean): void {
+    if (this.audioTrack) this.audioTrack.enabled = on;
+    this.me = { ...this.me, mic: on && Boolean(this.audioTrack) };
+    this.people.set(this.me.id, this.me);
+    this.wire({ t: 'state', from: this.me.id, d: this.me });
+    this.emit();
+  }
+
+  /** Turns the camera on or off. When off, no picture is sent and no data is used for it. */
+  async setCamera(on: boolean, camera?: MediaStreamTrack | null): Promise<void> {
+    if (on && !this.videoTrack && camera) { this.videoTrack = camera; this.localMedia = new MediaStream([camera]); }
+    if (on && this.videoTrack) this.videoTrack.enabled = true;
+    if (!on && this.videoTrack) this.videoTrack.enabled = false;
+    const track = on ? this.videoTrack : null;
+    for (const l of this.links.values()) { if (l.sendersVideo) await l.sendersVideo.replaceTrack(track).catch(() => undefined); }
+    this.me = { ...this.me, camera: on && Boolean(this.videoTrack) };
+    this.people.set(this.me.id, this.me);
+    this.wire({ t: 'state', from: this.me.id, d: this.me });
+    this.applyQuality();
+    this.emit();
+  }
+  hasCameraTrack(): boolean { return Boolean(this.videoTrack); }
+
+  setDataSaver(on: boolean): void { this.saver = on; this.applyQuality(); this.emit(); }
+
+  // ---------- board over the private links ----------
+  sendBoard(m: BoardMessage, to?: string): void {
+    const text = JSON.stringify({ ...m, f: this.me.id });
+    this.links.forEach((l, id) => { if ((!to || to === id) && l.channel.readyState === 'open') l.channel.send(text); });
+  }
+  setStudentsMayDraw(on: boolean): void {
+    if (!privileged(this.me.role)) return;
+    this.studentsMayDraw = on;
+    this.sendBoard({ k: 'perm', students: on });
+    this.emit();
+  }
+  setBoardOpen(open: boolean): void {
+    if (!privileged(this.me.role)) return;
+    this.boardOpen = open;
+    this.sendBoard({ k: 'open', open });
+    this.emit();
+  }
+
+  // ---------- inside ----------
+  private readonly bye = (): void => { this.wire({ t: 'bye', from: this.me.id }); };
+  private emit(): void { this.listeners.forEach((fn) => fn()); }
+  private wire(m: Wire): void { if (this.channel) void this.channel.send({ type: 'broadcast', event: 'w', payload: m }).catch(() => undefined); }
+
+  private videoCount(): number { return [...this.people.values()].filter((p) => p.camera).length; }
+
+  private settle(): void {
+    if (this.stopped) return;
+    if (this.me.role === 'student' && this.me.camera && this.videoCount() > MAX_VIDEO) {
+      void this.setCamera(false);
+      this.notice = `The class is full of cameras (${MAX_VIDEO} at most). Your camera was turned off to keep the class smooth. You still hear and see the others.`;
+      this.opts.onNotice?.(this.notice);
+      this.emit();
+    }
+  }
+
+  private async onWire(m: Wire): Promise<void> {
+    if (this.stopped || m.from === this.me.id || (m.to && m.to !== this.me.id)) return;
+    switch (m.t) {
+      case 'hello': {
+        const p = m.d as Person;
+        if (!p || typeof p.id !== 'string') return;
+        this.people.set(p.id, { id: p.id, name: String(p.name).slice(0, 60), role: p.role === 'admin' || p.role === 'teacher' ? p.role : 'student', camera: Boolean(p.camera), mic: Boolean(p.mic), soundOnly: Boolean(p.soundOnly) });
+        if (!m.reply) {
+          this.dropLink(p.id);
+          this.wire({ t: 'hello', from: this.me.id, to: p.id, reply: true, d: this.me });
+          this.makeLink(p.id, true);
+        }
+        this.applyQuality();
+        this.emit();
+        break;
+      }
+      case 'state': {
+        const p = m.d as Person;
+        const old = this.people.get(m.from);
+        if (old && p) this.people.set(m.from, { ...old, camera: Boolean(p.camera), mic: Boolean(p.mic) });
+        this.applyQuality();
+        this.emit();
+        break;
+      }
+      case 'bye': this.dropPerson(m.from); break;
+      case 'offer': case 'answer': case 'ice': await this.onSignal(m); break;
+      default: break;
+    }
+  }
+
+  private makeLink(id: string, offerer: boolean): Link {
+    const pc = new RTCPeerConnection({ iceServers: iceServers() });
+    const stream = new MediaStream();
+    const channel = pc.createDataChannel('board', { negotiated: true, id: 1 });
+    const link: Link = { id, pc, polite: this.me.id > id, making: false, stream, channel, sendersVideo: null, lostAt: 0 };
+    this.links.set(id, link);
+    pc.ontrack = (e) => {
+      if (!stream.getTracks().includes(e.track)) stream.addTrack(e.track);
+      this.emit();
+    };
+    pc.onicecandidate = (e) => { if (e.candidate) this.wire({ t: 'ice', from: this.me.id, to: id, d: e.candidate.toJSON() }); };
+    pc.onconnectionstatechange = () => {
+      link.lostAt = pc.connectionState === 'disconnected' || pc.connectionState === 'failed' ? Date.now() : 0;
+      if (pc.connectionState === 'failed') { try { pc.restartIce(); } catch { /* the sweep removes it */ } }
+      this.emit();
+    };
+    channel.onopen = () => {
+      if (privileged(this.me.role)) { this.sendBoard({ k: 'perm', students: this.studentsMayDraw }, id); this.sendBoard({ k: 'open', open: this.boardOpen }, id); }
+      this.sendBoard({ k: 'need' }, id);
+    };
+    channel.onmessage = (e) => this.onChannel(id, String(e.data));
+    pc.onnegotiationneeded = async () => {
+      if (!offerer) return;
+      try {
+        link.making = true;
+        await pc.setLocalDescription();
+        this.wire({ t: 'offer', from: this.me.id, to: id, d: pc.localDescription?.toJSON() });
+      } catch (e) { console.warn('[authaly:room_offer]', e); } finally { link.making = false; }
+    };
+    // One sound link and one picture link, always. Turning a camera on or off needs no new negotiation.
+    pc.addTransceiver('audio', { direction: 'sendrecv', streams: [stream] }).sender.replaceTrack(this.audioTrack).catch(() => undefined);
+    const v = pc.addTransceiver('video', { direction: this.me.soundOnly ? 'inactive' : 'sendrecv', streams: [stream] });
+    link.sendersVideo = v.sender;
+    if (this.me.camera) void v.sender.replaceTrack(this.videoTrack).catch(() => undefined);
+    this.applyQuality();
+    return link;
+  }
+
+  private async onSignal(m: Wire): Promise<void> {
+    let link = this.links.get(m.from);
+    if (m.t === 'offer') {
+      if (!link) link = this.makeLink(m.from, false);
+      const desc = m.d as RTCSessionDescriptionInit;
+      const collision = link.making || link.pc.signalingState !== 'stable';
+      if (collision && !link.polite) return;
+      try {
+        await link.pc.setRemoteDescription(desc);
+        for (const t of link.pc.getTransceivers()) {
+          if (t.receiver.track.kind === 'video') { t.direction = this.me.soundOnly ? 'inactive' : 'sendrecv'; link.sendersVideo = t.sender; await t.sender.replaceTrack(this.me.camera ? this.videoTrack : null).catch(() => undefined); }
+          else { t.direction = 'sendrecv'; await t.sender.replaceTrack(this.audioTrack).catch(() => undefined); }
+        }
+        await link.pc.setLocalDescription();
+        this.wire({ t: 'answer', from: this.me.id, to: m.from, d: link.pc.localDescription?.toJSON() });
+        this.applyQuality();
+      } catch (e) { console.warn('[authaly:room_answer]', e); }
+    } else if (link) {
+      try {
+        if (m.t === 'answer') { if (link.pc.signalingState === 'have-local-offer') await link.pc.setRemoteDescription(m.d as RTCSessionDescriptionInit); }
+        else await link.pc.addIceCandidate(m.d as RTCIceCandidateInit);
+      } catch { /* a late candidate from an old attempt is harmless */ }
+    }
+  }
+
+  private onChannel(from: string, text: string): void {
+    let m: BoardMessage;
+    try { m = JSON.parse(text) as BoardMessage; } catch { return; }
+    const person = this.people.get(from);
+    if (!person || typeof m.k !== 'string') return;
+    // Who sent it is known from the private link, not from what the message says.
+    if (m.k === 'perm' && privileged(person.role)) { this.studentsMayDraw = Boolean(m.students); this.emit(); return; }
+    if (m.k === 'open' && privileged(person.role)) {
+      const was = this.boardOpen; this.boardOpen = Boolean(m.open); this.emit();
+      if (this.boardOpen && !was) this.boardOpenListeners.forEach((fn) => fn());
+      return;
+    }
+    this.boardListeners.forEach((fn) => fn(person, m));
+  }
+
+  private dropLink(id: string): void {
+    const l = this.links.get(id);
+    if (!l) return;
+    l.channel.close(); l.pc.close(); this.links.delete(id);
+  }
+  private dropPerson(id: string): void { this.dropLink(id); this.people.delete(id); this.emit(); }
+  private sweep(): void {
+    const now = Date.now();
+    this.links.forEach((l, id) => { if (l.lostAt && now - l.lostAt > 20000) this.dropPerson(id); });
+  }
+
+  // Picture size follows how many cameras are on and how good the network is, so the class stays smooth and cheap.
+  private applyQuality(): void {
+    const n = Math.max(1, this.videoCount());
+    const slow = this.saver || networkLevel() === 'slow';
+    const tier = slow ? { bits: 60_000, fps: 10, scale: 2 } : n <= 2 ? { bits: 500_000, fps: 24, scale: 1 } : n <= 4 ? { bits: 250_000, fps: 15, scale: 1.5 } : { bits: 120_000, fps: 12, scale: 2 };
+    this.links.forEach((l) => {
+      for (const s of l.pc.getSenders()) {
+        const params = s.getParameters();
+        if (!params.encodings || params.encodings.length === 0) continue;
+        if (s.track?.kind === 'video' || s === l.sendersVideo) {
+          params.encodings[0].maxBitrate = tier.bits;
+          params.encodings[0].maxFramerate = tier.fps;
+          params.encodings[0].scaleResolutionDownBy = tier.scale;
+        } else if (s.track?.kind === 'audio') {
+          params.encodings[0].maxBitrate = slow ? 16_000 : 24_000;
+        }
+        void s.setParameters(params).catch(() => undefined);
+      }
+    });
+  }
+
+  private async measure(): Promise<void> {
+    let total = 0;
+    for (const [id, l] of this.links) {
+      try {
+        const stats = await l.pc.getStats();
+        let sum = 0;
+        stats.forEach((r) => { if (r.type === 'transport') sum += (Number(r.bytesSent) || 0) + (Number(r.bytesReceived) || 0); });
+        this.lastBytes.set(id, Math.max(sum, this.lastBytes.get(id) ?? 0));
+      } catch { /* a closed link has no numbers */ }
+    }
+    this.lastBytes.forEach((b) => { total += b; });
+    if (total !== this.bytes) { this.bytes = total; this.emit(); }
+  }
+}
+
+/** Who is signed in, for the name shown on the video tile. */
+export async function currentPerson(): Promise<{ id: string; name: string }> {
+  const { client } = getSupabaseClient();
+  const { data } = (await client?.auth.getUser()) ?? { data: { user: null } };
+  const u = data.user;
+  if (!u) throw new Error('Sign in first.');
+  const meta = (u.user_metadata ?? {}) as { full_name?: string; name?: string };
+  return { id: u.id, name: (meta.full_name ?? meta.name ?? u.email?.split('@')[0] ?? 'Guest').slice(0, 60) };
+}

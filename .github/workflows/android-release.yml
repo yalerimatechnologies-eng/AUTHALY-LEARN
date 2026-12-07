@@ -43,7 +43,7 @@ jobs:
       - name: Create the Android project
         working-directory: apps/web
         run: |
-          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6
           npx cap add android
           npx cap sync android
           ../../scripts/android/patch-android.sh "${{ steps.v.outputs.name }}"

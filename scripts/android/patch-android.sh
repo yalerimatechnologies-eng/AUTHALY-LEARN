@@ -10,7 +10,7 @@ M=android/app/src/main/AndroidManifest.xml
 sed -i "s/versionCode [0-9]*/versionCode $VC/; s/versionName \"[^\"]*\"/versionName \"$VN\"/" "$G"
 grep -q "versionCode $VC" "$G" && grep -q "versionName \"$VN\"" "$G"
 sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 24/' android/variables.gradle
-for P in INTERNET RECORD_AUDIO CAMERA MODIFY_AUDIO_SETTINGS VIBRATE WAKE_LOCK; do
+for P in INTERNET RECORD_AUDIO CAMERA MODIFY_AUDIO_SETTINGS VIBRATE WAKE_LOCK POST_NOTIFICATIONS ACCESS_NETWORK_STATE; do
   grep -q "android.permission.$P\"" "$M" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$P\" />\n    <application#" "$M"
 done
 # shrink code and resources for a smaller install
