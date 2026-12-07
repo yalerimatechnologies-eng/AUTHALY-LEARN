@@ -1,7 +1,7 @@
 import { ThemeToggle } from '../components/ThemeToggle';
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import {
-  Activity, ClipboardList, Download, Eye, EyeOff, Gauge, GraduationCap, Loader2, Lock, LogOut, Palette, ShieldCheck, Smartphone, UserCircle, Wallet,
+  Activity, ClipboardList, Download, Eye, EyeOff, Gauge, GraduationCap, Loader2, Lock, LogOut, Megaphone, Palette, ShieldCheck, Smartphone, UserCircle, Wallet, Wrench,
 } from 'lucide-react';
 import {
   OWNER_PATH, ownerAudit, ownerOverview, ownerRestore, ownerSignIn, ownerSignOut, ownerVerify,
@@ -212,10 +212,12 @@ function Plan() {
 }
 
 const OwnerAppearance = React.lazy(() => import('../components/dashboard/OwnerAppearance').then((m) => ({ default: m.OwnerAppearance })));
+const OwnerBroadcast = React.lazy(() => import('../components/dashboard/OwnerNotices').then((m) => ({ default: m.OwnerBroadcast })));
+const OwnerMaintenance = React.lazy(() => import('../components/dashboard/OwnerNotices').then((m) => ({ default: m.OwnerMaintenance })));
 const OwnerReleases = React.lazy(() => import('../components/dashboard/OwnerReleases').then((m) => ({ default: m.OwnerReleases })));
 const OwnerPayments = React.lazy(() => import('../components/dashboard/OwnerBilling').then((m) => ({ default: m.OwnerPayments })));
 const OwnerTeachers = React.lazy(() => import('../components/dashboard/OwnerBilling').then((m) => ({ default: m.OwnerTeachers })));
-const TABS = [['overview', 'Overview', Gauge], ['appearance', 'Appearance', Palette], ['releases', 'Releases', Smartphone], ['payments', 'Payments', Wallet], ['teachers', 'Teachers', GraduationCap], ['activity', 'Activity', Activity], ['plan', 'Plan', ClipboardList]] as const;
+const TABS = [['overview', 'Overview', Gauge], ['appearance', 'Appearance', Palette], ['broadcast', 'Posts', Megaphone], ['maintenance', 'Maintenance', Wrench], ['releases', 'Releases', Smartphone], ['payments', 'Payments', Wallet], ['teachers', 'Teachers', GraduationCap], ['activity', 'Activity', Activity], ['plan', 'Plan', ClipboardList]] as const;
 
 function OwnerDashboard({ email, onOut }: { email: string; onOut: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('overview');
@@ -249,6 +251,8 @@ function OwnerDashboard({ email, onOut }: { email: string; onOut: () => void }) 
           <h1 className="mb-3 text-lg font-bold">{TABS.find(([id]) => id === tab)?.[1]}</h1>
           {tab === 'overview' && <Overview />}
           {tab === 'appearance' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerAppearance /></Suspense>}
+          {tab === 'broadcast' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerBroadcast /></Suspense>}
+          {tab === 'maintenance' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerMaintenance /></Suspense>}
           {tab === 'releases' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerReleases /></Suspense>}
           {tab === 'payments' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerPayments /></Suspense>}
           {tab === 'teachers' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerTeachers /></Suspense>}

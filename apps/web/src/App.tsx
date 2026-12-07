@@ -14,6 +14,7 @@ import { chatEngine } from './services/chatService';
 import { ROUTES } from '@authaly/shared';
 import { OWNER_PATH } from './services/ownerService';
 import { LogoLoader } from './components/LogoLoader';
+import { MaintenanceGate } from './components/MaintenanceScreen';
 
 // Students never download the administrator screens, which keeps their first load small.
 const SuperAdminLogin = React.lazy(() => import('./pages/SuperAdminLogin').then((m) => ({ default: m.SuperAdminLogin })));
@@ -157,7 +158,7 @@ const MainApp: React.FC = () => {
 };
 
 // The owner entrance is completely separate from the student and teacher apps.
-export const App: React.FC = () => {
+const Routes: React.FC = () => {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
   if (path === '/teacher' || path.startsWith('/teacher/')) {
     return (
@@ -182,3 +183,9 @@ export const App: React.FC = () => {
   }
   return <MainApp />;
 };
+
+export const App: React.FC = () => (
+  <MaintenanceGate>
+    <Routes />
+  </MaintenanceGate>
+);
