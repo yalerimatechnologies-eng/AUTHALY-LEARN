@@ -1,13 +1,14 @@
 import { ThemeToggle } from '../components/ThemeToggle';
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import {
-  Activity, ClipboardList, Download, Eye, EyeOff, Gauge, GraduationCap, Loader2, Lock, LogOut, Megaphone, Palette, ShieldCheck, Smartphone, UserCircle, Wallet, Wrench,
+  Activity, ClipboardList, Download, Eye, EyeOff, Gauge, GraduationCap, ImagePlus, Loader2, Lock, LogOut, Megaphone, Palette, ShieldCheck, Smartphone, UserCircle, Wallet, Wrench,
 } from 'lucide-react';
 import {
   OWNER_PATH, ownerAudit, ownerOverview, ownerRestore, ownerSignIn, ownerSignOut, ownerVerify,
   type AuditRow, type OwnerOverview, type OwnerStep,
 } from '../services/ownerService';
 import { FEATURES, type Status } from '../data/featureInventory';
+import { BrandLogo } from '../components/Brand';
 
 const input = 'authaly-input min-h-[48px] w-full rounded-xl px-3 text-base text-[#0A0D14]';
 const primary = 'authaly-btn-3d min-h-[48px] w-full rounded-xl px-5 text-sm font-bold text-white disabled:opacity-50';
@@ -56,7 +57,7 @@ function OwnerLogin({ onReady }: { onReady: (email: string) => void }) {
   return (
     <div className="authaly-silver-stage relative flex min-h-screen items-center justify-center overflow-hidden p-4">
       <div className="authaly-glass-card-3d w-full max-w-sm space-y-5 rounded-[28px] p-6 text-[#0A0D14]">
-        <img src="/brand/logo-256.webp" alt="Authaly" className="mx-auto h-20 w-auto" />
+        <BrandLogo alt="" className="mx-auto h-20 w-auto" />
         <div className="text-center">
           <h1 className="text-xl font-extrabold tracking-wide">Nexa Entry</h1>
           <p className="text-xs font-semibold text-slate-500">Owner maintenance</p>
@@ -212,12 +213,13 @@ function Plan() {
 }
 
 const OwnerAppearance = React.lazy(() => import('../components/dashboard/OwnerAppearance').then((m) => ({ default: m.OwnerAppearance })));
+const OwnerBranding = React.lazy(() => import('../components/dashboard/OwnerBranding').then((m) => ({ default: m.OwnerBranding })));
 const OwnerBroadcast = React.lazy(() => import('../components/dashboard/OwnerNotices').then((m) => ({ default: m.OwnerBroadcast })));
 const OwnerMaintenance = React.lazy(() => import('../components/dashboard/OwnerNotices').then((m) => ({ default: m.OwnerMaintenance })));
 const OwnerReleases = React.lazy(() => import('../components/dashboard/OwnerReleases').then((m) => ({ default: m.OwnerReleases })));
 const OwnerPayments = React.lazy(() => import('../components/dashboard/OwnerBilling').then((m) => ({ default: m.OwnerPayments })));
 const OwnerTeachers = React.lazy(() => import('../components/dashboard/OwnerBilling').then((m) => ({ default: m.OwnerTeachers })));
-const TABS = [['overview', 'Overview', Gauge], ['appearance', 'Appearance', Palette], ['broadcast', 'Posts', Megaphone], ['maintenance', 'Maintenance', Wrench], ['releases', 'Releases', Smartphone], ['payments', 'Payments', Wallet], ['teachers', 'Teachers', GraduationCap], ['activity', 'Activity', Activity], ['plan', 'Plan', ClipboardList]] as const;
+const TABS = [['overview', 'Overview', Gauge], ['appearance', 'Appearance', Palette], ['branding', 'Branding', ImagePlus], ['broadcast', 'Posts', Megaphone], ['maintenance', 'Maintenance', Wrench], ['releases', 'Releases', Smartphone], ['payments', 'Payments', Wallet], ['teachers', 'Teachers', GraduationCap], ['activity', 'Activity', Activity], ['plan', 'Plan', ClipboardList]] as const;
 
 function OwnerDashboard({ email, onOut }: { email: string; onOut: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('overview');
@@ -226,7 +228,7 @@ function OwnerDashboard({ email, onOut }: { email: string; onOut: () => void }) 
     <div className="authaly-dash flex min-h-screen flex-col text-[#0A0D14]">
       <header className="authaly-glass-bar sticky top-0 z-20 flex h-16 items-center justify-between px-4">
         <div className="flex items-center gap-2">
-          <img src="/brand/logo-256.webp" alt="" className="h-9 w-auto" />
+          <BrandLogo alt="" className="h-9 w-auto" />
           <span className="font-extrabold tracking-wide">Nexa Entry</span>
           <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 sm:flex"><ShieldCheck className="h-3.5 w-3.5" /> Verified</span>
         </div>
@@ -251,6 +253,7 @@ function OwnerDashboard({ email, onOut }: { email: string; onOut: () => void }) 
           <h1 className="mb-3 text-lg font-bold">{TABS.find(([id]) => id === tab)?.[1]}</h1>
           {tab === 'overview' && <Overview />}
           {tab === 'appearance' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerAppearance /></Suspense>}
+          {tab === 'branding' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerBranding /></Suspense>}
           {tab === 'broadcast' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerBroadcast /></Suspense>}
           {tab === 'maintenance' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerMaintenance /></Suspense>}
           {tab === 'releases' && <Suspense fallback={<div className="authaly-skeleton h-64 rounded-2xl" role="status" aria-label="Loading" />}><OwnerReleases /></Suspense>}

@@ -15,6 +15,7 @@ import {
   ChevronRight,
   BookOpen,
 } from 'lucide-react';
+import { BrandLogo, BrandName } from '../Brand';
 
 export type DashboardView =
   | 'overview'
@@ -86,14 +87,10 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({
         <div>
           <div className="flex items-center justify-between px-4 py-4 border-b border-silver-200">
             <div className="flex items-center gap-3 overflow-hidden">
-              <img
-                src="/brand/logo-256.webp"
-                alt="Authaly"
-                className="h-8 w-8 object-contain shrink-0"
-              />
+              <BrandLogo alt="" className="h-8 w-8 object-contain shrink-0" />
               {!isCollapsedDesktop && (
                 <div className="truncate">
-                  <h2 className="text-sm font-bold tracking-tight text-charcoal-950">AUTHALY</h2>
+                  <h2 className="text-sm font-bold uppercase tracking-tight text-charcoal-950"><BrandName /></h2>
                   <p className="text-[10px] text-electric-blue font-semibold uppercase tracking-wider">
                     Teacher
                   </p>

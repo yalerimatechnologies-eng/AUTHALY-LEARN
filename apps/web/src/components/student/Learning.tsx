@@ -7,6 +7,7 @@ import {
   errorText, loadContent, materialFile, startQuiz, submitQuiz,
   type Content, type Material, type Quiz,
 } from '../../services/studentService';
+import { BrandFooter } from '../Brand';
 
 export type LearningTab = 'home' | 'lessons' | 'quizzes' | 'news';
 
@@ -252,7 +253,7 @@ export const Learning: React.FC<{ tab: LearningTab | null; onReady: () => void }
                 ))}
               </div>
               {visitError && <p role="alert" className="text-xs text-red-700">Attendance is unavailable: {visitError}</p>}
-              <p className="text-center text-xs text-slate-500">Powered by Yalerima Technologies Limited</p>
+              <BrandFooter place="app" className="text-center text-xs text-slate-500" />
             </>
           )}
           {tab === 'lessons' && <Lessons items={content.materials} />}

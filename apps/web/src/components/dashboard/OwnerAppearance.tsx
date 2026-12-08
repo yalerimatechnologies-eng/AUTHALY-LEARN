@@ -110,8 +110,10 @@ export const OwnerAppearance: React.FC = () => {
   });
   const restoreDefaults = async () => {
     if (!(await confirmDialog({ title: 'Restore the original look?', message: 'Every setting goes back to the original Authaly look. This only changes your draft until you publish.', confirmLabel: 'Restore' }))) return;
-    setCfg(DEFAULT_CONFIG);
-    if (onPage) previewConfig(DEFAULT_CONFIG);
+    // The name, logo and footer have their own tab and are not touched here.
+    const reset = { ...DEFAULT_CONFIG, brand: cfg ? cfg.brand : DEFAULT_CONFIG.brand };
+    setCfg(reset);
+    if (onPage) previewConfig(reset);
     setMsg({ ok: true, text: 'Original settings loaded into the draft. Publish to use them.' });
   };
 

@@ -9,6 +9,10 @@ import { useNetwork } from '../../services/network';
 import { currentPerson, VideoRoom } from '../../services/videoRoom';
 import { getLocalMedia } from '../../services/liveMedia';
 import { VideoRoomView } from '../live/VideoRoomView';
+import { LiveSchedule } from './LiveSchedule';
+import { useBackGuard } from '../../services/backGuard';
+import { confirmDialog } from '../../services/dialog';
+import { BrandLogo } from '../Brand';
 
 const LABELS: Record<ListenState, string> = {
   waiting: 'Waiting for the class…',
@@ -45,6 +49,12 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   const videoClass = classMode === 'video';
   const live = Boolean(info?.live);
   const locked = Boolean(info?.live && info.locked);
+  // The Back button never ends a class by itself: it brings the class to the front and asks.
+  useBackGuard(join !== null, () => {
+    onOpen?.();
+    if (locked) { setDetail('Your teacher is keeping everyone in class until it ends.'); return; }
+    void confirmDialog({ title: 'Leave the class?', message: 'You can stay in the class and use the other tabs. Leave only if you are done.', confirmLabel: 'Leave class', cancelLabel: 'Stay in class', tone: 'danger' }).then((leave) => { if (leave) setJoin(null); });
+  });
   const mayTalk = Boolean(info?.speak);
 
   useEffect(() => onLive(live), [live, onLive]);
@@ -279,7 +289,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
       <div className="relative flex h-40 w-40 items-center justify-center">
         <span className="absolute inset-0 animate-ping rounded-full bg-white/20" />
         <span className="absolute inset-4 animate-pulse rounded-full bg-white/20" />
-        <img src="/brand/logo-256.webp" alt="" width={112} height={112} className="relative h-28 w-28" />
+        <BrandLogo alt="" width={112} height={112} className="relative h-28 w-28" />
       </div>
       <div className="grid w-full max-w-xs gap-3">
         {info.mode === 'video' && (
@@ -379,6 +389,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
           </>
         )}
       </div>
+      {!join && <LiveSchedule visible={visible} />}
     </div>
     </>
   );

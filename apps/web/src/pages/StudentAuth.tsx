@@ -10,6 +10,7 @@ import {
   type StudentSession,
 } from '../services/authService';
 import { enabledFactorId, verifyCode } from '../services/securityService';
+import { BrandFooter, BrandLogo, BrandName } from '../components/Brand';
 
 type Mode = 'login' | 'register' | 'reset' | 'newPassword' | 'mfa';
 
@@ -145,8 +146,8 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
   return (
     <main className="authaly-client-stage authaly-auth flex min-h-screen flex-col items-center justify-center px-4 py-8">
       <div className="authaly-client-card authaly-card-rise w-full max-w-md space-y-5 rounded-[32px] p-7 sm:p-10">
-        <img src="/brand/logo-256.webp" alt="Authaly" className="authaly-float mx-auto h-24 w-auto object-contain" />
-        <p className="text-center text-3xl font-extrabold tracking-[0.2em] text-charcoal-950">AUTHALY</p>
+        <BrandLogo alt="" className="authaly-float mx-auto h-24 w-auto object-contain" />
+        <p className="text-center text-3xl font-extrabold uppercase tracking-[0.2em] text-charcoal-950"><BrandName /></p>
         <h1 className="text-center text-xl font-bold">
           {mode === 'login' ? 'Login' : mode === 'register' ? 'Create your account' : mode === 'reset' ? 'Reset password' : mode === 'mfa' ? 'Two-factor code' : 'Set a new password'}
         </h1>
@@ -208,7 +209,7 @@ export const StudentAuth: React.FC<Props> = ({ initialMode, initialNotice = null
         )}
       </div>
       <p className="mt-5 flex justify-center gap-4 text-xs font-semibold text-white"><a href="/download" className="underline">Get the app</a><a href="/teacher" className="underline">Teacher sign in</a></p>
-      <p className="mt-3 text-center text-xs text-white/80">Powered by Yalerima Technologies Limited</p>
+      <BrandFooter place="login" className="mt-3 text-center text-xs text-white/80" />
     </main>
   );
 };

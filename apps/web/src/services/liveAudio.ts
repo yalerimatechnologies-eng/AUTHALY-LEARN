@@ -195,6 +195,7 @@ export function joinLive(
   let answered = false;
   let since = 0;
   let busy = false;
+  let offAt = 0;
   let stopped = false;
 
   const reset = () => {
@@ -212,10 +213,12 @@ export function joinLive(
       const s = await liveStatus();
       onInfo(s);
       if (!s.live || !s.sessionId) {
-        reset();
-        onState('waiting');
+        // One missed report from the teacher's phone must not cut the sound. Only a lasting "ended" does.
+        if (!offAt) offAt = Date.now();
+        if (Date.now() - offAt > 20000) { reset(); onState('waiting'); }
         return;
       }
+      offAt = 0;
       const state = pc?.connectionState;
       // Weak networks get longer before a retry.
       const stale = state !== 'connected' && Date.now() - since > (networkLevel() === 'slow' ? 45000 : 25000);

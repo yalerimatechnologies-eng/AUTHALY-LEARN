@@ -32,6 +32,7 @@ export interface RoomOptions { sessionId: string; self: Person; audio: MediaStre
 
 export class VideoRoom {
   private readonly opts: RoomOptions;
+  private readonly seen = new Map<string, number>();
   private readonly links = new Map<string, Link>();
   private readonly people = new Map<string, Person>();
   private readonly listeners = new Set<() => void>();
@@ -115,7 +116,8 @@ export class VideoRoom {
     this.timers.push(window.setTimeout(() => this.settle(), 1800));
     this.timers.push(window.setInterval(() => void this.measure(), 4000));
     this.timers.push(window.setInterval(() => this.sweep(), 5000));
-    window.addEventListener('pagehide', this.bye);
+    window.addEventListener('pagehide', this.onHide);
+    document.addEventListener('visibilitychange', this.onShow);
     this.emit();
   }
 
@@ -123,7 +125,8 @@ export class VideoRoom {
     if (this.stopped) return;
     this.stopped = true;
     this.bye();
-    window.removeEventListener('pagehide', this.bye);
+    window.removeEventListener('pagehide', this.onHide);
+    document.removeEventListener('visibilitychange', this.onShow);
     this.timers.forEach((t) => { window.clearTimeout(t); window.clearInterval(t); });
     this.links.forEach((l) => { l.channel.close(); l.pc.close(); });
     this.links.clear();
@@ -178,6 +181,19 @@ export class VideoRoom {
 
   // ---------- inside ----------
   private readonly bye = (): void => { this.wire({ t: 'bye', from: this.me.id }); };
+  // Switching apps only pauses the page. Only a page that is really closing tells the others goodbye.
+  private readonly onHide = (e: PageTransitionEvent): void => { if (!e.persisted) this.bye(); };
+  // Coming back to the class: any link that went quiet while the phone was away is rebuilt at once.
+  private readonly onShow = (): void => {
+    if (document.visibilityState !== 'visible' || this.stopped) return;
+    this.links.forEach((l, id) => { if (l.pc.connectionState !== 'connected') this.nudge(id); });
+  };
+  /** Rebuilds the private link to one person, keeping them in the class. */
+  private nudge(id: string): void {
+    if (this.stopped || !this.people.has(id)) return;
+    this.dropLink(id);
+    this.wire({ t: 'hello', from: this.me.id, to: id, d: this.me });
+  }
   private emit(): void { this.listeners.forEach((fn) => fn()); }
   private wire(m: Wire): void { if (this.channel) void this.channel.send({ type: 'broadcast', event: 'w', payload: m }).catch(() => undefined); }
 
@@ -195,6 +211,7 @@ export class VideoRoom {
 
   private async onWire(m: Wire): Promise<void> {
     if (this.stopped || m.from === this.me.id || (m.to && m.to !== this.me.id)) return;
+    this.seen.set(m.from, Date.now());
     switch (m.t) {
       case 'hello': {
         const p = m.d as Person;
@@ -309,7 +326,17 @@ export class VideoRoom {
   private dropPerson(id: string): void { this.dropLink(id); this.people.delete(id); this.emit(); }
   private sweep(): void {
     const now = Date.now();
-    this.links.forEach((l, id) => { if (l.lostAt && now - l.lostAt > 20000) this.dropPerson(id); });
+    // A link that went quiet is rebuilt, not abandoned. The one with the larger id starts, so both sides do not start together.
+    this.links.forEach((l, id) => {
+      if (l.pc.connectionState === 'connected') this.seen.set(id, now);
+      if (l.lostAt && now - l.lostAt > (this.me.id > id ? 8000 : 25000)) this.nudge(id);
+    });
+    // A person is removed only after a real goodbye, or after two minutes with no sign of life at all.
+    this.people.forEach((_p, id) => {
+      if (id === this.me.id) return;
+      const last = this.seen.get(id) ?? this.startedAt;
+      if (now - last > 120000) this.dropPerson(id);
+    });
     this.checkStuck();
   }
 

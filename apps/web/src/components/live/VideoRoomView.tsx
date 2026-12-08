@@ -30,7 +30,7 @@ const TileView: React.FC<{ tile: Tile; pinned: boolean; small: boolean; onPin: (
         <span className="truncate">{person.name}{self ? ' (you)' : ''}</span>
         {privileged(person.role) && <span className="rounded bg-[#0055FF] px-1 text-[9px]">{person.role === 'admin' ? 'ADMIN' : 'TEACHER'}</span>}
       </span>
-      {connecting && <span className="absolute right-1 top-1 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-bold text-white"><WifiOff className="h-3 w-3" /> connecting</span>}
+      {connecting && <span className="absolute right-1 top-1 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-bold text-white"><WifiOff className="h-3 w-3" /> {tile.link === 'disconnected' || tile.link === 'failed' ? 'reconnecting' : 'connecting'}</span>}
       {pinned && <Pin className="absolute left-1 top-1 h-4 w-4 text-white" />}
     </button>
   );

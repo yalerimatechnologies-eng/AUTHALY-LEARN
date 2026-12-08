@@ -3,6 +3,7 @@ import { BellRing, BookOpen, CheckCircle2, Download, ExternalLink, Globe, Layers
 import { APP_VERSION } from '../appVersion';
 import { fetchLatestRelease, isCompatible, isNewer, logReleaseEvent, type ReleaseResult } from '../services/releaseService';
 import { LogoLoader } from '../components/LogoLoader';
+import { BrandFooter, BrandLogo, BrandName } from '../components/Brand';
 
 const FEATURES: Array<[string, string, React.ElementType]> = [
   ['Live video classes', 'See and hear your teacher. Raise a hand to speak.', Video],
@@ -61,7 +62,7 @@ export const DownloadPage: React.FC = () => {
       </div>
 
       <header className="dl-top">
-        <a href="/" className="flex items-center gap-2 font-extrabold tracking-[0.18em] text-white"><img src="/brand/logo-256.webp" alt="" width={36} height={36} className="h-9 w-9" /> AUTHALY</a>
+        <a href="/" className="flex items-center gap-2 font-extrabold tracking-[0.18em] text-white"><BrandLogo alt="" width={36} height={36} className="h-9 w-9" /> <BrandName className="uppercase" /></a>
         <a href="/" className="dl-ghost flex min-h-[40px] items-center gap-2 px-4 text-sm font-bold"><Globe className="h-4 w-4" /> Open web app</a>
       </header>
 
@@ -164,9 +165,9 @@ export const DownloadPage: React.FC = () => {
       </section>
 
       <footer className="relative z-10 border-t border-white/10 px-5 py-8 text-center text-sm text-slate-400">
-        <img src="/brand/logo-256.webp" alt="" width={40} height={40} className="mx-auto mb-3 h-10 w-10 opacity-90" />
-        <p>Powered by <b className="text-slate-200">Yalerima Technologies Limited</b></p>
-        <p className="mt-1 text-xs">Authaly {APP_VERSION}</p>
+        <BrandLogo alt="" width={40} height={40} className="mx-auto mb-3 h-10 w-10 opacity-90" />
+        <BrandFooter place="download" className="text-slate-200" />
+        <p className="mt-1 text-xs"><BrandName /> {APP_VERSION}</p>
       </footer>
     </div>
   );

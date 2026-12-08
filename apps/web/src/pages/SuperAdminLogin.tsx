@@ -8,6 +8,7 @@ import {
   signInSuperAdminPrimary, verifySuperAdminTotp, signOutSuperAdmin,
   type MfaEnrollmentPayload,
 } from '../services/authService';
+import { BrandFooter, BrandLogo } from '../components/Brand';
 
 export interface AuthenticatedAdminSession {
   userId: string;
@@ -135,12 +136,7 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onSuccess }) =
           >
             <div className="authaly-depth-3 flex flex-col items-center text-center mb-8">
               <div className="mb-4 flex items-center justify-center rounded-2xl bg-white/95 p-4 shadow-[0_10px_24px_-8px_rgba(13,16,23,0.18),inset_0_1px_0_rgba(255,255,255,1)] ring-1 ring-silver-200/90">
-                <img
-                  src="/brand/logo-256.webp"
-                  alt="Authaly Logo"
-                  className="h-14 sm:h-16 w-auto object-contain select-none"
-                  draggable={false}
-                />
+                <BrandLogo alt="" className="h-14 sm:h-16 w-auto object-contain select-none" draggable={false} />
               </div>
 
               <span className="inline-flex items-center gap-1.5 rounded-full bg-silver-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-widest text-charcoal-800 ring-1 ring-silver-300/80">
@@ -329,9 +325,7 @@ export const SuperAdminLogin: React.FC<SuperAdminLoginProps> = ({ onSuccess }) =
         </div>
       </main>
 
-      <footer className="relative z-10 mt-8 text-center text-[11px] uppercase tracking-wider text-charcoal-900">
-        Powered by Yalerima Technologies Limited
-      </footer>
+      <BrandFooter place="login" className="relative z-10 mt-8 text-center text-[11px] uppercase tracking-wider text-charcoal-900" />
     </div>
   );
 };

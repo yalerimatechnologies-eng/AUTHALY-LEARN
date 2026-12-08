@@ -9,7 +9,22 @@ export interface SiteConfig {
   type: { scale: number };
   student: { headline: string; cardOrder: string[]; cardsHidden: string[]; labels: Record<string, string> };
   maintenance: { on: boolean; message: string };
+  brand: Brand;
 }
+
+// The name, logo and footer the owner publishes. A device that cannot reach the server keeps the last one it saw.
+export interface Brand {
+  name: string;
+  logo: string | null; // a file in the public "branding" storage folder, never a web address
+  footer: { poweredBy: string; company: string; notice: string; yearMode: 'fixed' | 'auto'; year: number; show: { login: boolean; app: boolean; download: boolean; maintenance: boolean } };
+}
+export type FooterPlace = keyof Brand['footer']['show'];
+export const DEFAULT_LOGO = '/brand/logo-256.webp';
+export const DEFAULT_BRAND: Brand = {
+  name: 'Authaly',
+  logo: null,
+  footer: { poweredBy: 'Powered By', company: 'Yalerima Technologies Limited', notice: 'All Rights Reserved.', yearMode: 'fixed', year: 2026, show: { login: true, app: true, download: true, maintenance: true } },
+};
 
 export const CARD_IDS: Array<[string, string]> = [
   ['classes', 'Classes attended'], ['days', 'Days active'], ['quizzes_done', 'Quizzes done'],
@@ -29,6 +44,7 @@ export const DEFAULT_CONFIG: SiteConfig = {
     labels: Object.fromEntries(TAB_IDS),
   },
   maintenance: { on: false, message: '' },
+  brand: DEFAULT_BRAND,
 };
 
 const KEY = 'authaly.site.config';
@@ -39,6 +55,49 @@ let version = 0;
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const LOGO_PATH = /^logos\/[A-Za-z0-9._-]{1,80}$/;
+const LOGO_TYPE = /\.(png|jpe?g|webp)$/i;
+// eslint-disable-next-line no-control-regex
+const BAD_TEXT = /[<>\u0000-\u001f]/;
+
+export function sanitizeBrand(raw: unknown): Brand {
+  const d = DEFAULT_BRAND;
+  if (!isObj(raw)) return d;
+  const f = isObj(raw.footer) ? raw.footer : {};
+  const show = isObj(f.show) ? f.show : {};
+  const text = (v: unknown, lo: number, hi: number, fallback: string) => (typeof v === 'string' && v.trim().length >= lo && v.length <= hi && !BAD_TEXT.test(v) ? v.trim() : fallback);
+  const flag = (v: unknown, fallback: boolean) => (typeof v === 'boolean' ? v : fallback);
+  const logo = typeof raw.logo === 'string' && LOGO_PATH.test(raw.logo) && LOGO_TYPE.test(raw.logo) ? raw.logo : null;
+  const year = typeof f.year === 'number' && Number.isInteger(f.year) && f.year >= 2000 && f.year <= 2100 ? f.year : d.footer.year;
+  return {
+    name: text(raw.name, 1, 40, d.name),
+    logo,
+    footer: {
+      poweredBy: text(f.poweredBy, 1, 40, d.footer.poweredBy),
+      company: text(f.company, 1, 80, d.footer.company),
+      notice: typeof f.notice === 'string' ? text(f.notice, 0, 120, d.footer.notice) : d.footer.notice,
+      yearMode: f.yearMode === 'auto' ? 'auto' : 'fixed',
+      year,
+      show: { login: flag(show.login, true), app: flag(show.app, true), download: flag(show.download, true), maintenance: flag(show.maintenance, true) },
+    },
+  };
+}
+
+/** The two footer lines exactly as people see them. */
+export function footerLines(b: Brand, now: Date = new Date()): { powered: string; copyright: string } {
+  const year = b.footer.yearMode === 'auto' ? now.getFullYear() : b.footer.year;
+  return { powered: `${b.footer.poweredBy} ${b.footer.company}`, copyright: `© ${year} ${b.footer.company}${b.footer.notice ? ` ${b.footer.notice}` : ''}` };
+}
+
+/** Where the picture is. Falls back to the built-in logo when none is set or the storage cannot be reached. */
+export function logoSrc(b: Brand): string {
+  if (!b.logo) return DEFAULT_LOGO;
+  try {
+    const { client } = getSupabaseClient();
+    return client?.storage.from('branding').getPublicUrl(b.logo).data.publicUrl ?? DEFAULT_LOGO;
+  } catch { return DEFAULT_LOGO; }
+}
 
 // Settings from the server are re-checked here, so a damaged value can never break the page.
 export function sanitize(raw: unknown): SiteConfig {
@@ -69,6 +128,7 @@ export function sanitize(raw: unknown): SiteConfig {
     type: { scale: num(ty.scale, 0.9, 1.2, 1) },
     student: { headline: head, cardOrder: fullOrder, cardsHidden: hidden.length < ids.length ? hidden : [], labels },
     maintenance: { on: mt.on === true && message.length > 0, message },
+    brand: sanitizeBrand(raw.brand),
   };
 }
 
@@ -102,6 +162,7 @@ function paint(cfg: SiteConfig): void {
   let tag = document.getElementById('authaly-site-config') as HTMLStyleElement | null;
   if (!tag) { tag = document.createElement('style'); tag.id = 'authaly-site-config'; document.head.appendChild(tag); }
   tag.textContent = cssFor(cfg);
+  try { document.title = cfg.brand.name; } catch { /* no page title to set */ }
 }
 
 function setCurrent(cfg: SiteConfig): void {

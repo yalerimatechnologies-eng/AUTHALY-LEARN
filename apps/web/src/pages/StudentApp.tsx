@@ -24,6 +24,7 @@ import { ChatAudio } from '../components/ChatAudio';
 import { NotificationBell } from '../components/NotificationBell';
 import { Learning, type LearningTab } from '../components/student/Learning';
 import { LiveRoom } from '../components/student/LiveRoom';
+import { BrandLogo, BrandName } from '../components/Brand';
 
 
 const QuranHub = React.lazy(() => import('../components/student/QuranHub').then((m) => ({ default: m.QuranHub })));
@@ -232,8 +233,8 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
       )}
       <header className="authaly-glass-bar sticky top-0 z-20 flex h-16 items-center justify-between gap-2 px-4">
         <div className="flex items-center gap-2">
-          <img src="/brand/logo-256.webp" alt="" className="h-10 w-auto" />
-          <span className="font-extrabold tracking-[0.15em]">AUTHALY</span>
+          <BrandLogo alt="" className="h-10 w-auto" />
+          <BrandName className="font-extrabold uppercase tracking-[0.15em]" />
         </div>
         <div className="flex items-center gap-2">
           <span role="status" className={`flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold ${!network ? 'bg-red-50 text-red-700' : online ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>

@@ -1,4 +1,4 @@
-import { noticeDialog } from '../services/dialog';
+import { confirmDialog, noticeDialog } from '../services/dialog';
 import React, { useState, useEffect } from 'react';
 import { BookOpen, LayoutDashboard, LogOut, Menu, MessageCircle, Radio, UserCircle, Users } from 'lucide-react';
 import { useNetwork } from '../services/network';
@@ -12,6 +12,8 @@ import { NotificationBell } from '../components/NotificationBell';
 import { NavigationDrawer, type DashboardView } from '../components/dashboard/NavigationDrawer';
 import { AdminOverviewHub } from '../components/dashboard/AdminOverviewHub';
 import { LiveBroadcastView } from '../components/dashboard/LiveBroadcastView';
+import { ScheduledStart } from '../components/dashboard/ScheduledStart';
+import { useBackGuard } from '../services/backGuard';
 import { VaultMaterialsView } from '../components/dashboard/VaultMaterialsView';
 import { QuizManagementView } from '../components/dashboard/QuizManagementView';
 import { AnnouncementsView } from '../components/dashboard/AnnouncementsView';
@@ -112,6 +114,21 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
     }
   };
 
+  // The Back button never ends the teacher's class by itself.
+  useBackGuard(audioState.isBroadcasting, () => {
+    void confirmDialog({ title: 'End the live class?', message: 'Everyone in the class will be disconnected. Choose Stay live to keep teaching.', confirmLabel: 'End class', cancelLabel: 'Stay live', tone: 'danger' }).then((end) => { if (end) void handleToggleBroadcast(); });
+  });
+
+  // A planned class starts through here. It reports whether the class really began, so it is never marked started by mistake.
+  const startPlanned = async (mode: LiveMode): Promise<boolean> => {
+    try {
+      await p2pAudio.startBroadcast(mode);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   return (
     <div className="authaly-admin min-h-screen text-charcoal-950 flex font-sans selection:bg-electric-blue selection:text-white">
       {/* Ambient Visual Glows */}
@@ -177,6 +194,8 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           </div>
         </header>
         <MaintenanceBanner />
+
+        <ScheduledStart isBroadcasting={audioState.isBroadcasting} onStart={startPlanned} />
 
         {/* Dashboard Viewport */}
         <main className="flex-1 p-4 pb-24 sm:p-8 sm:pb-24 lg:pb-8 max-w-7xl w-full mx-auto space-y-6 sm:space-y-8">

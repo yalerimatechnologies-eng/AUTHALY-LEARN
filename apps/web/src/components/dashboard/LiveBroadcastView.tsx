@@ -8,6 +8,7 @@ import type { LiveMode } from '../../services/liveAudio';
 import { RaisedHands } from './RaisedHands';
 import { VideoRoomView } from '../live/VideoRoomView';
 import { confirmDialog } from '../../services/dialog';
+import { LiveSchedulePanel } from './LiveSchedulePanel';
 import { audienceText, LiveAudienceCard, loadAudience, type AudienceSummary } from './LiveAudienceCard';
 
 interface LiveBroadcastViewProps {
@@ -98,7 +99,8 @@ export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({ audioState
 
   if (!on) {
     return (
-      <div className="authaly-glass mx-auto max-w-xl space-y-4 p-5">
+      <div className="mx-auto max-w-xl space-y-4">
+      <div className="authaly-glass space-y-4 p-5">
         <h2 className="text-center text-lg font-bold">Start a live class</h2>
         <div className="grid grid-cols-2 gap-3">
           {choice('audio', 'Audio', 'Uses little data', Mic)}
@@ -115,6 +117,8 @@ export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({ audioState
         </button>
         {picker}
       </div>
+      <LiveSchedulePanel />
+    </div>
     );
   }
 

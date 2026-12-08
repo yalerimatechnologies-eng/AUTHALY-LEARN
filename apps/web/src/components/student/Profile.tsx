@@ -4,6 +4,7 @@ import { Subscription } from '../Subscription';
 import { BillingHistory } from '../BillingHistory';
 import { errorText, updateName } from '../../services/studentService';
 import { disableFactor, enabledFactorId, startEnrolment, verifyCode } from '../../services/securityService';
+import { BrandFooter } from '../Brand';
 
 const input = 'authaly-input min-h-[48px] w-full rounded-xl px-3 text-base text-[#0A0D14]';
 const primary = 'authaly-btn-3d min-h-[46px] rounded-xl px-5 text-sm font-bold text-white disabled:opacity-50';
@@ -101,7 +102,7 @@ export const Profile: React.FC<{ userId: string; name: string; email: string; on
       <button type="button" className="authaly-glass flex w-full items-center justify-center gap-2 p-4 font-bold text-red-600" onClick={onSignOut}>
         <LogOut className="h-5 w-5" /> Sign out
       </button>
-      <p className="text-center text-xs text-slate-500">Powered by Yalerima Technologies Limited</p>
+      <BrandFooter place="app" className="text-center text-xs text-slate-500" />
     </div>
   );
 };

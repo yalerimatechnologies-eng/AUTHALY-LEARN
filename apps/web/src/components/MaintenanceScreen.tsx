@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { OWNER_PATH } from '../services/ownerService';
 import { listenLive, maintenanceStatus, type Maintenance } from '../services/noticeService';
+import { BrandFooter, BrandLogo } from './Brand';
 
 // A friendly cat in a hard hat. Pure drawing, nothing to download. Movement stops for people who asked for less motion.
 const Cat: React.FC = () => (
@@ -29,14 +30,14 @@ export const MaintenanceScreen: React.FC<{ m: Maintenance; onRetry: () => void; 
   <main className="mt-page" role="alert" aria-live="polite">
     <div className="mt-bg" aria-hidden="true"><span className="mt-orb mt-orb-a" /><span className="mt-orb mt-orb-b" /></div>
     <div className="mt-card">
-      <img src="/brand/logo-256.webp" alt="Authaly" width={64} height={64} className="mt-logo" />
+      <BrandLogo alt="" width={64} height={64} className="mt-logo" />
       <Cat />
       <h1 className="mt-title">{m.title || 'We are in maintenance'}</h1>
       {m.reason && <p className="mt-reason">{m.reason}</p>}
       {m.backAt && <p className="mt-back">Expected back: <b>{m.backAt}</b></p>}
       <p className="mt-small">Your account and your work are safe. This page checks again by itself.</p>
       <button type="button" onClick={onRetry} disabled={busy} className="mt-btn"><RefreshCw className={`mt-btn-icon ${busy ? 'animate-spin' : ''}`} /> Check again</button>
-      <p className="mt-foot">Authaly by Yalerima Technologies Limited</p>
+      <BrandFooter place="maintenance" className="mt-foot" />
     </div>
   </main>
 );

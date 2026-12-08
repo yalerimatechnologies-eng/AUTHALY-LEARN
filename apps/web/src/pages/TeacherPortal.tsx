@@ -6,6 +6,7 @@ import { Subscription } from '../components/Subscription';
 import { MaintenanceBanner } from '../components/MaintenanceBanner';
 import { currentTeacherUser, teacherRegister, teacherSignIn, teacherSignOut } from '../services/teacherService';
 import { myTeacherStatus, naira, plansAndStatus, teacherApply, teacherUpdateProfile, type PlanStatus, type TeacherStatus } from '../services/billingService';
+import { BrandFooter, BrandLogo, BrandName } from '../components/Brand';
 
 const field = 'authaly-input w-full rounded-xl px-4 py-3 text-base text-[#0A0D14]';
 const primary = 'authaly-btn-3d min-h-[50px] w-full rounded-xl px-5 text-base font-bold text-white disabled:opacity-50';
@@ -15,12 +16,12 @@ const Stage: React.FC<{ children?: React.ReactNode; title: string; sub?: string 
   <div className="authaly-chat-bg flex min-h-screen items-center justify-center p-5">
     <div className="authaly-glass authaly-card-rise w-full max-w-md space-y-4 p-6 text-[#0A0D14]">
       <div className="text-center">
-        <img src="/brand/logo-256.webp" alt="Authaly" width={80} height={80} className="authaly-float mx-auto h-20 w-20" />
+        <BrandLogo alt="" width={80} height={80} className="authaly-float mx-auto h-20 w-20" />
         <h1 className="mt-2 text-xl font-extrabold">{title}</h1>
         {sub && <p className="text-sm text-slate-600">{sub}</p>}
       </div>
       {children}
-      <p className="text-center text-[11px] text-slate-500">Powered by Yalerima Technologies Limited</p>
+      <BrandFooter place="app" className="text-center text-[11px] text-slate-500" />
     </div>
   </div>
 );
@@ -123,7 +124,7 @@ function Dashboard({ email, status, onOut, onChanged }: { email: string; status:
   return (
     <div className="authaly-dash flex min-h-screen flex-col text-[#0A0D14]">
       <header className="authaly-glass-bar sticky top-0 z-20 flex h-16 items-center justify-between px-4">
-        <div className="flex items-center gap-2"><img src="/brand/logo-256.webp" alt="" width={36} height={36} className="h-9 w-9" /><span className="font-extrabold tracking-wide">Authaly Teacher</span></div>
+        <div className="flex items-center gap-2"><BrandLogo alt="" width={36} height={36} className="h-9 w-9" /><span className="font-extrabold tracking-wide"><BrandName /> Teacher</span></div>
         <div className="flex items-center gap-1">
           <ThemeToggle />
           <button type="button" aria-label="Sign out" onClick={onOut} className="flex h-10 w-10 items-center justify-center text-slate-600"><LogOut className="h-5 w-5" /></button>
