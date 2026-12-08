@@ -24,7 +24,7 @@ function clearVoice(sdp: string | undefined): string {
 }
 
 export type LiveMode = 'audio' | 'video';
-export interface LiveInfo { live: boolean; sessionId?: string; mode?: LiveMode; speak?: boolean; locked?: boolean }
+export interface LiveInfo { live: boolean; stale?: boolean; sessionId?: string; mode?: LiveMode; speak?: boolean; locked?: boolean }
 
 interface Signal { id: number; student_id: string; kind: string; sdp: string | null }
 

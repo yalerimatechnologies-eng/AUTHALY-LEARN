@@ -34,7 +34,15 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   const network = useNetwork();
   const [room, setRoom] = useState<VideoRoom | null>(null);
   const visited = useRef(false);
-  const videoClass = info?.mode === 'video';
+  // The class this student actually joined. A poll that briefly reports no class must not tear the room down.
+  const [joinedSession, setJoinedSession] = useState<string | null>(null);
+  const [holding, setHolding] = useState(false);
+  const notLiveSince = useRef(0);
+  const modeSeen = useRef<'audio' | 'video' | null>(null);
+  if (info?.mode) modeSeen.current = info.mode as 'audio' | 'video';
+  if (!join) modeSeen.current = info?.mode ? (info.mode as 'audio' | 'video') : null;
+  const classMode = info?.mode ?? (join ? modeSeen.current : null);
+  const videoClass = classMode === 'video';
   const live = Boolean(info?.live);
   const locked = Boolean(info?.live && info.locked);
   const mayTalk = Boolean(info?.speak);
@@ -95,11 +103,24 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     if (!join || !videoClass) return undefined;
     const check = () => void liveStatus().then(setInfo, () => undefined);
     const timer = window.setInterval(check, 5000);
-    return () => window.clearInterval(timer);
+    const wake = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', check);
+    };
   }, [join, videoClass]);
 
+  // Remember which class was joined; follow the teacher only if a different class really starts.
   useEffect(() => {
-    if (!join || !videoClass || !info?.sessionId) return undefined;
+    if (!join) { setJoinedSession(null); return; }
+    if (info?.live && info.sessionId && info.sessionId !== joinedSession) setJoinedSession(info.sessionId);
+  }, [join, info, joinedSession]);
+
+  useEffect(() => {
+    if (!join || !videoClass || !joinedSession) return undefined;
     let r: VideoRoom | null = null;
     let off = false;
     visited.current = false;
@@ -109,7 +130,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
         const [who, media] = await Promise.all([currentPerson(), getLocalMedia(join === 'video')]);
         if (media.audio) media.audio.enabled = false; // students join muted, and tap to speak
         r = new VideoRoom({
-          sessionId: info.sessionId as string,
+          sessionId: joinedSession,
           self: { id: who.id, name: who.name, role: 'student', camera: Boolean(media.video), mic: false, soundOnly: join === 'audio' },
           audio: media.audio, video: media.video,
         });
@@ -135,7 +156,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
       setRoom(null);
       setState('waiting');
     };
-  }, [join, videoClass, info?.sessionId]);
+  }, [join, videoClass, joinedSession]);
 
   const stopMic = () => {
     listener.current?.setMic(null);
@@ -169,8 +190,17 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     if (state === 'live') recordVisit(true).catch((e) => console.warn('[authaly:attendance]', e));
   }, [state]);
 
+  // Leaving because the class ended is immediate. A class that merely stopped answering (teacher's phone locked,
+  // network blip) is waited for: the student stays in and the room recovers by itself.
   useEffect(() => {
-    if (join && info && !info.live) setJoin(null);
+    if (!join || !info) { notLiveSince.current = 0; setHolding(false); return undefined; }
+    if (info.live) { notLiveSince.current = 0; setHolding(false); return undefined; }
+    if (!info.stale && info.stale !== undefined) { setHolding(false); setJoin(null); return undefined; }
+    if (!notLiveSince.current) notLiveSince.current = Date.now();
+    const waited = Date.now() - notLiveSince.current;
+    const limit = info.stale ? 15 * 60000 : 120000;
+    if (waited >= limit) { setHolding(false); setJoin(null); } else setHolding(true);
+    return undefined;
   }, [info, join]);
 
   useEffect(() => {
@@ -215,7 +245,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     }
   };
 
-  const showVideo = join === 'video' && info?.mode === 'video';
+  const showVideo = join === 'video' && classMode === 'video';
   const key = 'flex flex-col items-center gap-1 rounded-2xl p-3 disabled:opacity-40';
   const primary = 'flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl font-bold text-white bg-[#0055FF]';
 
@@ -252,7 +282,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
             <div className="authaly-skeleton mx-auto h-20 w-20 rounded-full" />
             <div className="authaly-skeleton mx-auto h-4 w-40 rounded" />
           </div>
-        ) : !live ? (
+        ) : !live && !(join && holding) ? (
           <div className="py-10 text-slate-500">
             <Radio className="mx-auto mb-3 h-12 w-12 opacity-40" />
             <p className="font-bold">No live class right now</p>
@@ -260,9 +290,10 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
         ) : (
           <>
             <span className="mx-auto flex w-fit items-center gap-2 rounded-full bg-red-600 px-4 py-1 text-xs font-bold text-white">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> LIVE {info.mode === 'video' ? 'VIDEO' : 'AUDIO'}
+              <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> LIVE {classMode === 'video' ? 'VIDEO' : 'AUDIO'}
             </span>
-            {join && <p role="status" className="text-sm font-semibold">{LABELS[state]}</p>}
+            {join && !holding && <p role="status" className="text-sm font-semibold">{LABELS[state]}</p>}
+            {join && holding && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">The class connection was interrupted. You are still in class. Reconnecting…</p>}
             {!showVideo && (
               <span className={`mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#0055FF] text-white ${state === 'live' ? 'animate-pulse' : ''}`}>
                 {info.mode === 'video' && !join ? <Video className="h-10 w-10" /> : <Radio className="h-10 w-10" />}
@@ -270,7 +301,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
             )}
           </>
         )}
-        {join && videoClass && room && live && (
+        {join && videoClass && room && (live || holding) && (
           <VideoRoomView room={room} leaveLabel={locked ? 'In class' : 'Leave'} onLeave={() => { if (locked) setDetail('Your teacher is keeping everyone in class until it ends.'); else setJoin(null); }}
             cameraSource={async () => (await getLocalMedia(true)).video} />
         )}

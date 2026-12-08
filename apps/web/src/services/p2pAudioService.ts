@@ -106,8 +106,16 @@ class P2PAudioService {
     });
     const ping = window.setInterval(() => { void client.rpc('live_ping', { p_live: true }); }, 3000);
     void client.rpc('live_ping', { p_live: true });
+    // A phone that wakes up or regains signal says so at once instead of waiting for the next tick.
+    const beat = () => { if (document.visibilityState === 'visible') void client.rpc('live_ping', { p_live: true }); };
+    document.addEventListener('visibilitychange', beat);
+    window.addEventListener('online', beat);
+    window.addEventListener('pageshow', beat);
     return async () => {
       window.clearInterval(ping);
+      document.removeEventListener('visibilitychange', beat);
+      window.removeEventListener('online', beat);
+      window.removeEventListener('pageshow', beat);
       room.leave();
       this.room = null;
       await client.rpc('live_ping', { p_live: false });

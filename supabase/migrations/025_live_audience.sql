@@ -55,15 +55,20 @@ END $$;
 -- What a student sees. A student who is not chosen sees no class at all (and no session number to join with).
 CREATE OR REPLACE FUNCTION public.live_status()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT COALESCE((SELECT jsonb_build_object('live', true, 'sessionId', s.session_id, 'mode', s.mode, 'locked', s.locked,
-      'speak', EXISTS (SELECT 1 FROM public.live_hands h
-                       WHERE h.user_id = auth.uid() AND h.session_id = s.session_id AND h.allowed))
+  -- A locked or backgrounded phone slows its timers, so the teacher's heartbeat can arrive late.
+  -- Up to 90 seconds late still counts as live. Later than that the class is 'stale' (interrupted), not ended:
+  -- it only ends when the teacher ends it.
+  SELECT COALESCE((SELECT CASE WHEN s.heartbeat_at > now() - interval '90 seconds'
+      THEN jsonb_build_object('live', true, 'sessionId', s.session_id, 'mode', s.mode, 'locked', s.locked,
+        'speak', EXISTS (SELECT 1 FROM public.live_hands h
+                         WHERE h.user_id = auth.uid() AND h.session_id = s.session_id AND h.allowed))
+      ELSE jsonb_build_object('live', false, 'stale', true, 'sessionId', s.session_id, 'mode', s.mode, 'locked', s.locked) END
     FROM public.live_session s
-    WHERE s.id = 1 AND s.is_live AND s.heartbeat_at > now() - interval '30 seconds'
+    WHERE s.id = 1 AND s.is_live
       AND (public.is_super_admin()
            OR (public.is_active_user()
                AND (s.everyone OR EXISTS (SELECT 1 FROM public.live_allowed a WHERE a.session_id = s.session_id AND a.user_id = auth.uid()))))),
-    jsonb_build_object('live', false));
+    jsonb_build_object('live', false, 'stale', false));
 $$;
 
 -- Administrator: read the current choice (the class that is on, or the one that will start next).
@@ -73,7 +78,7 @@ DECLARE s public.live_session%ROWTYPE; n public.live_audience_next%ROWTYPE; is_o
 BEGIN
   IF NOT public.is_super_admin() THEN RAISE EXCEPTION 'Administrator verification required' USING ERRCODE = '42501'; END IF;
   SELECT * INTO s FROM public.live_session WHERE id = 1;
-  is_on := FOUND AND s.is_live AND s.heartbeat_at > now() - interval '30 seconds';
+  is_on := FOUND AND s.is_live AND s.heartbeat_at > now() - interval '90 seconds';
   IF is_on THEN
     RETURN jsonb_build_object('live', true, 'everyone', s.everyone,
       'ids', COALESCE((SELECT jsonb_agg(user_id) FROM public.live_allowed WHERE session_id = s.session_id), '[]'::jsonb));
@@ -93,7 +98,7 @@ BEGIN
   IF NOT every AND cardinality(ids) = 0 THEN RAISE EXCEPTION 'Choose at least one student, or choose everyone.' USING ERRCODE = '22023'; END IF;
 
   SELECT * INTO s FROM public.live_session WHERE id = 1;
-  is_on := FOUND AND s.is_live AND s.heartbeat_at > now() - interval '30 seconds';
+  is_on := FOUND AND s.is_live AND s.heartbeat_at > now() - interval '90 seconds';
 
   IF is_on THEN
     old_every := s.everyone;
