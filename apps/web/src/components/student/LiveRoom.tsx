@@ -110,7 +110,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   useEffect(() => {
     if (!join || !videoClass) return undefined;
     const check = () => void liveStatus().then(setInfo, () => undefined);
-    const timer = window.setInterval(check, 5000);
+    const timer = window.setInterval(check, 2500);
     const wake = () => { if (document.visibilityState === 'visible') check(); };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', check);
@@ -194,6 +194,16 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   useEffect(() => {
     if (!mayTalk) stopMic();
   }, [mayTalk]);
+
+  // When the teacher accepts a raised hand the microphone opens by itself, so the student never has to find the button.
+  // When the permission is withdrawn it closes again.
+  const wasAllowed = useRef(false);
+  useEffect(() => {
+    if (!room || !videoClass) { wasAllowed.current = false; return; }
+    if (mayTalk && !wasAllowed.current) { room.setMic(true); setHandUp(false); setDetail(''); }
+    if (!mayTalk && wasAllowed.current) { room.setMic(false); }
+    wasAllowed.current = mayTalk;
+  }, [mayTalk, room, videoClass]);
 
   // Attendance counts only once the class is actually connected.
   useEffect(() => {
@@ -303,6 +313,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
               <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> LIVE {classMode === 'video' ? 'VIDEO' : 'AUDIO'}
             </span>
             {join && !holding && <p role="status" className="text-sm font-semibold">{LABELS[state]}</p>}
+            {join && videoClass && mayTalk && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">Your teacher accepted your hand. Your microphone is on. Speak now.</p>}
             {join && holding && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-800">The class connection was interrupted. You are still in class. Reconnecting…</p>}
             {!showVideo && (
               <span className={`mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#0055FF] text-white ${state === 'live' ? 'animate-pulse' : ''}`}>

@@ -78,7 +78,7 @@ export const DownloadPage: React.FC = () => {
               </a>
             ) : (
               <button type="button" disabled className="dl-cta flex min-h-[56px] cursor-not-allowed items-center justify-center gap-3 px-8 text-base font-extrabold text-white opacity-60">
-                <Smartphone className="h-5 w-5" /> {result === null ? 'Checking…' : 'Android app: coming soon'}
+                <Smartphone className="h-5 w-5" /> {result === null ? 'Checking…' : result.kind === 'error' ? 'Could not check. Tap Check for updates' : 'Android file not published yet'}
               </button>
             )}
             <button type="button" onClick={() => void check()} disabled={busy} className="dl-ghost flex min-h-[56px] items-center justify-center gap-2 px-6 text-base font-bold disabled:opacity-60">
