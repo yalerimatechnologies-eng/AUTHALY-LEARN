@@ -13,12 +13,12 @@ const POLL_MS = 2000;
 // Picture quality follows the teacher's network. A weak network keeps the picture small so the voice stays clear.
 const videoBits = () => (networkLevel() === 'slow' ? 150_000 : 400_000);
 
-// Opus settings that make speech clearer on poor networks: lost packets are repaired and silence costs no data.
+// Opus settings that make speech clearer on poor networks: lost packets are repaired. Silence-skipping (DTX) is off, because it clips soft words.
 function clearVoice(sdp: string | undefined): string {
   if (!sdp) return '';
   return sdp.replace(/a=fmtp:(\d+) ([^\r\n]*)/g, (line, pt: string, params: string) => {
     if (!new RegExp(`a=rtpmap:${pt} opus`, 'i').test(sdp)) return line;
-    const extra = ['useinbandfec=1', 'usedtx=1', 'stereo=0', 'maxaveragebitrate=32000'].filter((p) => !params.includes(p.split('=')[0]));
+    const extra = ['useinbandfec=1', 'stereo=0', 'maxaveragebitrate=32000', 'maxplaybackrate=48000', 'minptime=10'].filter((p) => !params.includes(p.split('=')[0]));
     return `a=fmtp:${pt} ${[params, ...extra].join(';')}`;
   });
 }

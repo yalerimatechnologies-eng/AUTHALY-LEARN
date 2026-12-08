@@ -360,7 +360,11 @@ export class VideoRoom {
           params.encodings[0].maxFramerate = tier.fps;
           params.encodings[0].scaleResolutionDownBy = tier.scale;
         } else if (s.track?.kind === 'audio') {
-          params.encodings[0].maxBitrate = slow ? 16_000 : 24_000;
+          // Speech needs about 24 kbit/s to sound clear; a weak network keeps 20. Voice is also sent first when the line is crowded.
+          params.encodings[0].maxBitrate = slow ? 20_000 : 32_000;
+          params.encodings[0].priority = 'high';
+          params.encodings[0].networkPriority = 'high';
+          if (s.track && 'contentHint' in s.track) (s.track as MediaStreamTrack & { contentHint: string }).contentHint = 'speech';
         }
         void s.setParameters(params).catch(() => undefined);
       }

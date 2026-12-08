@@ -94,9 +94,17 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     check();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') check();
-    }, 5000);
-    return () => window.clearInterval(timer);
-  }, [join]);
+    }, 3000);
+    // Tapping a 'class started' notification opens this tab and wakes the app: look again at once, not at the next tick.
+    const wake = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', check);
+    };
+  }, [join, visible]);
 
   // A video class is a room where everyone sees everyone. This replaces the one-way picture.
   useEffect(() => {
@@ -153,6 +161,8 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     return () => {
       off = true;
       r?.leave();
+      setHandUp(false);
+      void getSupabaseClient().client?.rpc('live_hand', { p_up: false });
       setRoom(null);
       setState('waiting');
     };
@@ -302,8 +312,14 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
           </>
         )}
         {join && videoClass && room && (live || holding) && (
-          <VideoRoomView room={room} leaveLabel={locked ? 'In class' : 'Leave'} onLeave={() => { if (locked) setDetail('Your teacher is keeping everyone in class until it ends.'); else setJoin(null); }}
-            cameraSource={async () => (await getLocalMedia(true)).video} />
+          <>
+            <VideoRoomView room={room} leaveLabel={locked ? 'In class' : 'Leave'} onLeave={() => { if (locked) setDetail('Your teacher is keeping everyone in class until it ends.'); else setJoin(null); }}
+              cameraSource={async () => (await getLocalMedia(true)).video} />
+            {/* Raising a hand never depends on the microphone: a student can ask while already talking. */}
+            <button type="button" aria-pressed={handUp} onClick={() => void hand(!handUp)} className={`flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold ${handUp ? 'bg-amber-400' : 'bg-[#F1F5F9]'}`}>
+              <Hand className="h-5 w-5" />{handUp ? 'Lower hand' : 'Raise hand'}
+            </button>
+          </>
         )}
         <video ref={player} autoPlay playsInline muted={muted} hidden={!showVideo || !live || videoClass} className="aspect-[4/3] w-full rounded-2xl bg-black object-cover">
           <track kind="captions" />
