@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../services/dialog';
 import React, { useState } from 'react';
 import { Download, Send, Trash2, X } from 'lucide-react';
 import { ALL_CLIENTS_ID, chatEngine, type ChatMessage } from '../../services/chatService';
@@ -49,8 +50,8 @@ export const ChatManager: React.FC<{ clients: Array<{ id: string; fullName: stri
       return `${messages.length} messages downloaded.`;
     });
 
-  const remove = () => {
-    if (!window.confirm(`Permanently delete ${picked.length} chat(s) for you and the students? Download first if you need a copy.`)) return;
+  const remove = async () => {
+    if (!(await confirmDialog({ title: 'Delete these chats?', message: `Permanently delete ${picked.length} chat(s) for you and the students? Download first if you need a copy.`, confirmLabel: 'Delete', tone: 'danger' }))) return;
     void run(async () => {
       if (!(await chatEngine.deleteThreads(picked))) return 'Could not delete.';
       setPicked([]);

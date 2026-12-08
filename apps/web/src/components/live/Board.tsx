@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Circle, Crosshair, Download, Eraser, Minus, Pencil, Shapes, Square, Trash2, Type, Undo2 } from 'lucide-react';
 import { privileged, type BoardMessage, type Person, type VideoRoom } from '../../services/videoRoom';
+import { confirmDialog } from '../../services/dialog';
 
 type Tool = 'pen' | 'eraser' | 'shape' | 'text' | 'laser';
 type Shape = 'line' | 'rect' | 'ellipse';
@@ -207,7 +208,7 @@ export const Board: React.FC<{ room: VideoRoom }> = ({ room }) => {
     }
     draw();
   };
-  const clear = () => { if (!window.confirm('Clear the whole board for everyone?')) return; els.current = []; room.sendBoard({ k: 'clear' }); draw(); };
+  const clear = () => { void confirmDialog({ title: 'Clear the board?', message: 'This clears the whole board for everyone in the class.', confirmLabel: 'Clear board', tone: 'danger' }).then((ok) => { if (!ok) return; els.current = []; room.sendBoard({ k: 'clear' }); draw(); }); };
   const save = () => { const c = canvas.current; if (!c) return; const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'authaly-board.png'; a.click(); };
 
   const tb = (on: boolean) => `flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl px-2 text-[10px] font-bold ${on ? 'bg-[#0055FF] text-white' : 'bg-slate-100 text-slate-700'} disabled:opacity-40`;

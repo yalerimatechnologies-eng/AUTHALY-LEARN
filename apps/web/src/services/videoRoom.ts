@@ -6,6 +6,7 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseClient } from './authService';
 import { networkLevel } from './network';
+import { loadIceServers } from './iceServers';
 
 export type RoomRole = 'admin' | 'teacher' | 'student';
 export interface Person { id: string; name: string; role: RoomRole; camera: boolean; mic: boolean; soundOnly: boolean }
@@ -14,16 +15,6 @@ export interface BoardMessage { k: string; [key: string]: unknown }
 
 export const MAX_VIDEO = 6;
 export const privileged = (r: RoomRole) => r === 'admin' || r === 'teacher';
-
-// Optional relay servers for networks that block direct links (many mobile networks do).
-// Set VITE_TURN_URL, VITE_TURN_USER and VITE_TURN_PASS when you have a TURN service.
-function iceServers(): RTCIceServer[] {
-  const list: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
-  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
-  const url = env.VITE_TURN_URL;
-  if (url) list.push({ urls: url.split(',').map((u) => u.trim()), username: env.VITE_TURN_USER ?? '', credential: env.VITE_TURN_PASS ?? '' });
-  return list;
-}
 
 type Wire = { t: 'hello' | 'offer' | 'answer' | 'ice' | 'bye' | 'state'; from: string; to?: string; reply?: boolean; d?: unknown };
 interface Link {
@@ -61,6 +52,13 @@ export class VideoRoom {
   public studentsMayDraw = false;
   public boardOpen = false;
   public notice = '';
+  /** True when other people are here but no link has opened for a while. The screen then offers Try again. */
+  public stuck = false;
+  /** Whether a relay server is available for people whose network blocks direct links. */
+  public relay = false;
+  private ice: RTCIceServer[] = [];
+  private startedAt = 0;
+  private linkNotice = '';
 
   constructor(opts: RoomOptions) {
     this.opts = opts;
@@ -98,6 +96,10 @@ export class VideoRoom {
     const { client, configError } = getSupabaseClient();
     if (!client) throw new Error(configError ?? 'Supabase is not configured.');
     this.clientRef = client;
+    const ice = await loadIceServers();
+    this.ice = ice.servers;
+    this.relay = ice.relay;
+    this.startedAt = Date.now();
     const ch = client.channel(`authaly-room-${this.opts.sessionId}`, { config: { broadcast: { self: false } } });
     ch.on('broadcast', { event: 'w' }, ({ payload }) => { const m = payload as Wire | null; if (m) void this.onWire(m); });
     await new Promise<void>((resolve, reject) => {
@@ -222,7 +224,7 @@ export class VideoRoom {
   }
 
   private makeLink(id: string, offerer: boolean): Link {
-    const pc = new RTCPeerConnection({ iceServers: iceServers() });
+    const pc = new RTCPeerConnection({ iceServers: this.ice });
     const stream = new MediaStream();
     const channel = pc.createDataChannel('board', { negotiated: true, id: 1 });
     const link: Link = { id, pc, polite: this.me.id > id, making: false, stream, channel, sendersVideo: null, lostAt: 0 };
@@ -308,6 +310,40 @@ export class VideoRoom {
   private sweep(): void {
     const now = Date.now();
     this.links.forEach((l, id) => { if (l.lostAt && now - l.lostAt > 20000) this.dropPerson(id); });
+    this.checkStuck();
+  }
+
+  // Other people are here but no link has opened: say so plainly and offer another try.
+  private checkStuck(): void {
+    const trouble = this.people.size > 1 && this.connectedCount() === 0 && Date.now() - this.startedAt > 15000;
+    if (trouble && !this.stuck) {
+      this.stuck = true;
+      this.linkNotice = this.relay
+        ? 'The class link is slow to open. Tap Try again.'
+        : 'Your network is blocking the direct class link. Tap Try again, or switch between Wi-Fi and mobile data.';
+      this.notice = this.linkNotice;
+      this.opts.onNotice?.(this.notice);
+      this.emit();
+    } else if (this.stuck && !trouble && this.connectedCount() > 0) {
+      this.stuck = false;
+      if (this.notice === this.linkNotice) this.notice = '';
+      this.emit();
+    }
+  }
+
+  /** Starts the handshake again with everyone, without leaving the class. */
+  async reconnect(): Promise<void> {
+    if (this.stopped) return;
+    [...this.links.keys()].forEach((id) => this.dropLink(id));
+    this.stuck = false;
+    if (this.notice === this.linkNotice) this.notice = '';
+    this.startedAt = Date.now();
+    this.emit();
+    const ice = await loadIceServers();
+    this.ice = ice.servers;
+    this.relay = ice.relay;
+    if (this.stopped) return;
+    this.wire({ t: 'hello', from: this.me.id, d: this.me });
   }
 
   // Picture size follows how many cameras are on and how good the network is, so the class stays smooth and cheap.

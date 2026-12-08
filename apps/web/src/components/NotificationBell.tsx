@@ -1,3 +1,4 @@
+import { confirmDialog } from '../services/dialog';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, Trash2 } from 'lucide-react';
 import { getSupabaseClient } from '../services/authService';
@@ -131,7 +132,7 @@ export const NotificationBell: React.FC<{ onOpen: (tab: string) => void }> = ({ 
             <button type="button" className={tabStyle(history)} onClick={() => setHistory(true)}>History</button>
           </div>
           {history && shown.length > 0 && (
-            <button type="button" className="pb-2 text-xs font-bold text-red-600" onClick={() => { if (window.confirm('Delete all notification history?')) void remove(null); }}>Delete history</button>
+            <button type="button" className="pb-2 text-xs font-bold text-red-600" onClick={() => { void confirmDialog({ title: 'Delete history?', message: 'Everything in your notification history will be deleted. This cannot be undone.', confirmLabel: 'Delete', tone: 'danger' }).then((ok) => { if (ok) void remove(null); }); }}>Delete history</button>
           )}
           {!problem && shown.length === 0 && <p className="py-4 text-center text-slate-500">{history ? 'No history.' : 'Nothing new.'}</p>}
           {shown.map((n) => (

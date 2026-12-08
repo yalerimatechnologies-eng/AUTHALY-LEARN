@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Gauge, Mic, MicOff, PenLine, PhoneOff, Pin, Users, Video, VideoOff, WifiOff } from 'lucide-react';
 import { privileged, type Tile, type VideoRoom } from '../../services/videoRoom';
 import { Board } from './Board';
+import { noticeDialog } from '../../services/dialog';
 
 const mb = (n: number) => (n / 1048576).toFixed(n < 10485760 ? 1 : 0);
 
@@ -55,7 +56,7 @@ export const VideoRoomView: React.FC<{ room: VideoRoom; onLeave: () => void; lea
     if (me.camera) { await room.setCamera(false); return; }
     let track: MediaStreamTrack | null = null;
     if (!room.hasCameraTrack() && cameraSource) track = await cameraSource();
-    if (!room.hasCameraTrack() && !track) { window.alert('Allow the camera in your browser, then try again.'); return; }
+    if (!room.hasCameraTrack() && !track) { void noticeDialog({ title: 'Camera is off', message: 'Allow the camera for this app in your phone or browser settings, then tap Camera again.', tone: 'warning' }); return; }
     await room.setCamera(true, track);
   };
   const btn = (on: boolean, warn = false) => `flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-[11px] font-bold ${warn ? 'bg-red-600 text-white' : on ? 'bg-[#0055FF] text-white' : 'bg-white text-slate-800'}`;
@@ -67,7 +68,12 @@ export const VideoRoomView: React.FC<{ room: VideoRoom; onLeave: () => void; lea
         <span className="flex items-center gap-1"><Users className="h-4 w-4" /> {tiles.length}</span>
         <span title="Data used by this phone in this class" className="rounded-full bg-slate-100 px-2 py-1 text-slate-700">{mb(room.usedBytes)} MB used</span>
       </div>
-      {room.notice && <p role="status" className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">{room.notice}</p>}
+      {room.notice && (
+        <p role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-800">
+          <span className="min-w-0 flex-1">{room.notice}</span>
+          {room.stuck && <button type="button" onClick={() => void room.reconnect()} className="min-h-[36px] rounded-lg bg-amber-500 px-3 font-bold text-white">Try again</button>}
+        </p>
+      )}
 
       {showBoard && <Board room={room} />}
 

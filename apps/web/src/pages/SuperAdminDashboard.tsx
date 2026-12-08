@@ -1,3 +1,4 @@
+import { noticeDialog } from '../services/dialog';
 import React, { useState, useEffect } from 'react';
 import { BookOpen, LayoutDashboard, LogOut, Menu, MessageCircle, Radio, UserCircle, Users } from 'lucide-react';
 import { useNetwork } from '../services/network';
@@ -106,7 +107,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
       try {
         await p2pAudio.startBroadcast(mode);
       } catch {
-        alert('Allow the microphone (and the camera for video), then try again.');
+        void noticeDialog({ title: 'Microphone needed', message: 'Allow the microphone (and the camera for video), then try again.', tone: 'warning' });
       }
     }
   };

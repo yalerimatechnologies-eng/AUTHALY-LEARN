@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../services/dialog';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, Check, CheckCheck, Info, ListChecks, Mic, Pause, Play, Power, Search, Send, Trash2, Users, X,
@@ -100,8 +101,8 @@ export const ChatView: React.FC = () => {
       chatEngine.clearError();
     }
   };
-  const deletePicked = () => {
-    if (!window.confirm(`Permanently delete ${picked.length} message(s) for everyone?`)) return;
+  const deletePicked = async () => {
+    if (!(await confirmDialog({ title: 'Delete these messages?', message: `Permanently delete ${picked.length} message(s) for everyone?`, confirmLabel: 'Delete', tone: 'danger' }))) return;
     const ids = picked;
     setPicked([]);
     void chatEngine.deleteMessages(ids);

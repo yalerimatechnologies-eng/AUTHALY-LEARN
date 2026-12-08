@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../services/dialog';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Mic, Send, Square, Trash2 } from 'lucide-react';
 import { voiceNoteRecorder, describeMicError, type RecordedVoiceNote } from '../../services/voiceNoteService';
@@ -118,7 +119,7 @@ export const QuranHub: React.FC<{ userId: string; onBack: () => void }> = ({ use
               type="button"
               aria-label="Delete recitation"
               className="p-1 text-red-600"
-              onClick={() => { if (window.confirm('Delete this recitation? This cannot be undone.')) deleteRecitation(r).then(load, () => setMessage('Could not delete.')); }}
+              onClick={() => { void confirmDialog({ title: 'Delete this recitation?', message: 'This cannot be undone.', confirmLabel: 'Delete', tone: 'danger' }).then((ok) => { if (ok) deleteRecitation(r).then(load, () => setMessage('Could not delete.')); }); }}
             >
               <Trash2 className="h-4 w-4" />
             </button>

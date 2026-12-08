@@ -1,3 +1,4 @@
+import { noticeDialog } from '../../services/dialog';
 import React, { useEffect, useState } from 'react';
 import {
   HelpCircle,
@@ -96,22 +97,22 @@ export const QuizManagementView: React.FC<QuizManagementViewProps> = ({
 
   const handleSaveQuiz = async () => {
     if (!title.trim() || questions.length === 0) {
-      alert('Please enter a quiz title and add at least one question.');
+      void noticeDialog({ title: 'The quiz is not ready', message: 'Please enter a quiz title and add at least one question.', tone: 'warning' });
       return;
     }
 
     if (opensAt && closesAt && new Date(closesAt) <= new Date(opensAt)) {
-      alert('The closing time must be after the opening time.');
+      void noticeDialog({ title: 'Check the times', message: 'The closing time must be after the opening time.', tone: 'warning' });
       return;
     }
 
     if (closesAt && new Date(closesAt).getTime() <= Date.now()) {
-      alert('The closing time is already in the past, so students could not take this quiz. Choose a later closing time, or leave it empty.');
+      void noticeDialog({ title: 'Closing time has passed', message: 'The closing time is already in the past, so students could not take this quiz. Choose a later closing time, or leave it empty.', tone: 'warning' });
       return;
     }
 
     if (toSelected && chosen.length === 0) {
-      alert('Select at least one student, or choose All students.');
+      void noticeDialog({ title: 'Choose who gets the quiz', message: 'Select at least one student, or choose All students.', tone: 'warning' });
       return;
     }
 

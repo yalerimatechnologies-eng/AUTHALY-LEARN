@@ -1,3 +1,4 @@
+import { noticeDialog } from './dialog';
 import { loadConfig, saveConfig } from './configStore';
 import { recordAuditEvent } from './auditService';
 
@@ -47,7 +48,7 @@ export async function fetchMaterials(): Promise<LearningMaterial[]> {
 async function syncMaterialsToCloud(items: LearningMaterial[]): Promise<void> {
   writeLocalMaterials(items);
   if (!(await saveConfig(CONFIG_KEY, items))) {
-    window.alert('Materials were saved on this device only. Learners cannot see the change. Check your connection and sign in again.');
+    void noticeDialog({ title: 'Saved on this device only', message: 'Materials were saved on this device only. Learners cannot see the change. Check your connection and sign in again.', tone: 'warning' });
   }
 }
 

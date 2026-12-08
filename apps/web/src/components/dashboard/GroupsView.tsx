@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../services/dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { listGroups, removeGroup, saveGroup, TEMPLATES, type ClassGroup, type GroupTemplate } from '../../services/groupService';
@@ -46,7 +47,7 @@ export const GroupsView: React.FC = () => {
   };
 
   const remove = async (g: ClassGroup) => {
-    if (!window.confirm(`Delete the group "${g.name}"? Students stay on the platform; only the group is removed.`)) return;
+    if (!(await confirmDialog({ title: 'Delete this group?', message: `Delete the group "${g.name}"? Students stay on the platform; only the group is removed.`, confirmLabel: 'Delete group', tone: 'danger' }))) return;
     try { await removeGroup(g.id); load(); } catch (e) { setProblem(e instanceof Error ? e.message : 'Could not delete.'); }
   };
 

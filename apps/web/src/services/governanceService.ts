@@ -1,3 +1,4 @@
+import { noticeDialog } from './dialog';
 import { loadConfig, saveConfig } from './configStore';
 
 export interface PlatformGovernanceConfig {
@@ -53,7 +54,7 @@ export async function updateGovernanceConfig(
   localStorage.setItem(LOCAL_STORAGE_GOVERNANCE, JSON.stringify(updated));
 
   if (!(await saveConfig('platform_governance_rules', updated))) {
-    window.alert('Settings were saved on this device only. Check your connection and sign in again.');
+    void noticeDialog({ title: 'Saved on this device only', message: 'Settings were saved on this device only. Check your connection and sign in again.', tone: 'warning' });
   }
 
   return updated;

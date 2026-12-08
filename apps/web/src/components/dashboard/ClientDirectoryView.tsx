@@ -1,3 +1,4 @@
+import { confirmDialog, noticeDialog } from '../../services/dialog';
 import React, { useEffect, useState } from 'react';
 import {
   Users,
@@ -50,12 +51,12 @@ export const ClientDirectoryView: React.FC = () => {
 
   const changeStatus = async (client: ClientProfile) => {
     const next = client.accountStatus === 'suspended' ? 'active' : 'suspended';
-    if (!window.confirm(`${next === 'suspended' ? 'Suspend' : 'Reactivate'} ${client.email}?`)) return;
+    if (!(await confirmDialog({ title: next === 'suspended' ? 'Suspend this account?' : 'Reactivate this account?', message: client.email, confirmLabel: next === 'suspended' ? 'Suspend' : 'Reactivate', tone: next === 'suspended' ? 'danger' : 'normal' }))) return;
     try {
       await setClientStatus(client.id, next);
       await loadDirectory();
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : String(e));
+      void noticeDialog({ title: 'The account was not changed', message: e instanceof Error ? e.message : String(e), tone: 'error' });
     }
   };
 

@@ -2,10 +2,13 @@
 // Each student link can also carry that student's voice back, played only with the teacher's permission.
 import { getSupabaseClient } from './authService';
 import { networkLevel } from './network';
+import { loadIceServers } from './iceServers';
 
 const ICE: RTCConfiguration = {
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }],
 };
+// Relay servers are added when the owner has set one up, so students on networks that block direct links can still join.
+const refreshIce = async (): Promise<void> => { ICE.iceServers = (await loadIceServers()).servers; };
 const POLL_MS = 2000;
 // Picture quality follows the teacher's network. A weak network keeps the picture small so the voice stays clear.
 const videoBits = () => (networkLevel() === 'slow' ? 150_000 : 400_000);
@@ -72,6 +75,7 @@ export async function startHost(
   bitrateKbps: () => number,
   onListeners: (count: number) => void
 ): Promise<() => Promise<void>> {
+  await refreshIce();
   const started = await db().rpc('live_begin', { p_mode: video ? 'video' : 'audio' });
   if (started.error) throw new Error(started.error.message);
   const sessionId = started.data as string;
@@ -237,6 +241,8 @@ export function joinLive(
       const offer = ((data ?? []) as Signal[])[0];
       if (!offer?.sdp) return;
       answered = true;
+      await refreshIce();
+      if (stopped) return;
       const peer = new RTCPeerConnection(ICE);
       pc = peer;
       peer.ontrack = (e) => onStream(e.streams[0] ?? new MediaStream([e.track]));

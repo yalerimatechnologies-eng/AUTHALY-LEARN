@@ -5,6 +5,7 @@ import { getSupabaseClient } from './authService';
 import { enterQuiet, leaveQuiet } from './quiet';
 import { recordBroadcastSession } from './broadcastHistoryService';
 import { recordAuditEvent } from './auditService';
+import { noticeDialog } from './dialog';
 
 export interface P2PAudioBroadcastState {
   isBroadcasting: boolean;
@@ -238,7 +239,7 @@ class P2PAudioService {
       );
     } catch (e) {
       await this.releaseAudio();
-      window.alert(`Live broadcast could not start: ${e instanceof Error ? e.message : String(e)}`);
+      void noticeDialog({ title: 'The class could not start', message: e instanceof Error ? e.message : String(e), tone: 'error' });
       return;
     }
 

@@ -1,3 +1,4 @@
+import { noticeDialog } from './dialog';
 import { loadConfig, saveConfig } from './configStore';
 import { recordAuditEvent } from './auditService';
 
@@ -48,7 +49,7 @@ function writeLocalQuizzes(quizzes: LearningQuiz[]): void {
 async function syncQuizzes(quizzes: LearningQuiz[]): Promise<void> {
   writeLocalQuizzes(quizzes);
   if (!(await saveConfig(CONFIG_KEY, quizzes))) {
-    window.alert('Quizzes were saved on this device only. Learners cannot see the change. Check your connection and sign in again.');
+    void noticeDialog({ title: 'Saved on this device only', message: 'Quizzes were saved on this device only. Learners cannot see the change. Check your connection and sign in again.', tone: 'warning' });
   }
 }
 

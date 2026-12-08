@@ -1,3 +1,4 @@
+import { confirmDialog } from '../services/dialog';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { quickReplies } from '../services/quickReplies';
 import { useNetwork } from '../services/network';
@@ -205,8 +206,8 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
       chatEngine.clearError();
     }
   };
-  const deletePicked = () => {
-    if (!window.confirm(`Delete ${picked.length} message(s) for everyone? This cannot be undone.`)) return;
+  const deletePicked = async () => {
+    if (!(await confirmDialog({ title: 'Delete these messages?', message: `Delete ${picked.length} message(s) for everyone? This cannot be undone.`, confirmLabel: 'Delete', tone: 'danger' }))) return;
     const ids = picked;
     setPicked([]);
     void chatEngine.deleteMessages(ids);

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../services/dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import { MessageCircle, Trash2 } from 'lucide-react';
 import { deleteRecitation, listRecitations, sendFeedback, type Recitation } from '../../services/quranService';
@@ -47,7 +48,7 @@ export const QuranTeacherView: React.FC<{ onOpenChat: () => void }> = ({ onOpenC
               <span className="min-w-0 truncate font-bold">{r.student_name}</span>
               <button type="button" className="font-bold text-[#0055FF]" onClick={() => setPage(r.page)}>Page {r.page}</button>
               <button type="button" aria-label="Chat with student" className="p-1" onClick={() => { chatEngine.setActiveRecipient(r.student_id); onOpenChat(); }}><MessageCircle className="h-4 w-4" /></button>
-              <button type="button" aria-label="Delete recitation" className="p-1 text-red-600" onClick={() => { if (window.confirm('Delete this recitation? This cannot be undone.')) act(deleteRecitation(r)); }}><Trash2 className="h-4 w-4" /></button>
+              <button type="button" aria-label="Delete recitation" className="p-1 text-red-600" onClick={() => { void confirmDialog({ title: 'Delete this recitation?', message: 'This cannot be undone.', confirmLabel: 'Delete', tone: 'danger' }).then((ok) => { if (ok) act(deleteRecitation(r)); }); }}><Trash2 className="h-4 w-4" /></button>
             </div>
             <RecitationAudio path={r.audio_path} />
             {r.feedback && <p className="whitespace-pre-wrap rounded-xl bg-emerald-50 p-3 text-emerald-900">{r.feedback}</p>}

@@ -1,3 +1,4 @@
+import { confirmDialog, promptDialog } from '../../services/dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import {
@@ -72,8 +73,14 @@ export const OwnerPayments: React.FC = () => {
   }, []);
 
   const decide = async (r: PaymentRow, approve: boolean) => {
-    const note = approve ? '' : window.prompt('Why was this payment not accepted? (optional, the user can see it)') ?? '';
-    if (approve && !window.confirm(`Confirm that you received ${naira(r.amount)} from ${r.email} with reference ${r.reference}? Their plan starts now.`)) return;
+    let note = '';
+    if (approve) {
+      if (!(await confirmDialog({ title: 'Confirm this payment?', message: `Confirm that you received ${naira(r.amount)} from ${r.email} with reference ${r.reference}? Their plan starts now.`, confirmLabel: 'Yes, I received it' }))) return;
+    } else {
+      const why = await promptDialog({ title: 'Reject this payment', message: 'Why was this payment not accepted? The user can see this note. You may leave it empty.', placeholder: 'Optional note', maxLength: 200, confirmLabel: 'Reject payment' });
+      if (why === null) return;
+      note = why;
+    }
     try {
       await subscriptionDecide(r.id, approve, note);
       setMsg({ ok: true, text: approve ? 'Payment confirmed. The plan is active.' : 'Payment rejected.' });
@@ -150,7 +157,7 @@ export const OwnerTeachers: React.FC = () => {
   }, []);
   useEffect(() => { void load(filter); }, [filter, load]);
   const decide = async (r: ApplicationRow, approve: boolean) => {
-    if (!window.confirm(`${approve ? 'Approve' : 'Reject'} ${r.fullName} as a teacher?`)) return;
+    if (!(await confirmDialog({ title: approve ? 'Approve this teacher?' : 'Reject this application?', message: `${approve ? 'Approve' : 'Reject'} ${r.fullName} as a teacher?`, confirmLabel: approve ? 'Approve' : 'Reject', tone: approve ? 'normal' : 'danger' }))) return;
     try { await teacherDecide(r.userId, approve); setMsg({ ok: true, text: approve ? 'Teacher approved.' : 'Application rejected.' }); await load(filter); } catch (e) { setMsg({ ok: false, text: say(e) }); }
   };
   return (

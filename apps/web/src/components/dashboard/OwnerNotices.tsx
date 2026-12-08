@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../services/dialog';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Megaphone, Trash2, Upload, Wrench } from 'lucide-react';
 import {
@@ -33,7 +34,7 @@ export const OwnerBroadcast: React.FC = () => {
   const send = async () => {
     if (chosen.length === 0) { setMsg({ ok: false, text: 'Choose who will see this post.' }); return; }
     if (!title.trim()) { setMsg({ ok: false, text: 'Write a title.' }); return; }
-    if (!window.confirm(`Send "${title.trim()}" to ${chosen.map((a) => NAMES[a]).join(', ')} now?`)) return;
+    if (!(await confirmDialog({ title: 'Send this post?', message: `Send "${title.trim()}" to ${chosen.map((a) => NAMES[a]).join(', ')} now?`, confirmLabel: 'Send now' }))) return;
     setBusy(true); setMsg(null);
     try {
       const up = file ? await uploadPostFile(file) : null;
@@ -91,7 +92,7 @@ export const OwnerBroadcast: React.FC = () => {
               <p className="font-bold">{p.title} <span className={`text-xs ${p.status === 'live' ? 'text-emerald-700' : 'text-slate-500'}`}>{p.status === 'live' ? 'live' : 'withdrawn'}</span></p>
               <p className="text-xs text-slate-500">To {p.audiences.map((a) => NAMES[a]).join(', ')} · {new Date(p.at).toLocaleString()}{p.fileName ? ` · ${p.fileName}` : ''}</p>
             </div>
-            {p.status === 'live' && <button type="button" aria-label={`Withdraw ${p.title}`} onClick={() => { if (window.confirm('Withdraw this post? People will stop seeing it.')) void ownerBroadcastWithdraw(p.id).then(() => { pingLive('broadcast'); load(); }, (e) => setMsg({ ok: false, text: say(e) })); }} className="flex min-h-[44px] items-center gap-1 rounded-xl bg-red-50 px-3 font-bold text-red-700"><Trash2 className="h-4 w-4" /> Withdraw</button>}
+            {p.status === 'live' && <button type="button" aria-label={`Withdraw ${p.title}`} onClick={() => { void confirmDialog({ title: 'Withdraw this post?', message: 'People will stop seeing it.', confirmLabel: 'Withdraw', tone: 'danger' }).then((ok) => { if (ok) void ownerBroadcastWithdraw(p.id).then(() => { pingLive('broadcast'); load(); }, (e) => setMsg({ ok: false, text: say(e) })); }); }} className="flex min-h-[44px] items-center gap-1 rounded-xl bg-red-50 px-3 font-bold text-red-700"><Trash2 className="h-4 w-4" /> Withdraw</button>}
           </div>
         ))}
       </section>
@@ -114,7 +115,7 @@ export const OwnerMaintenance: React.FC = () => {
   }, []);
 
   const save = async () => {
-    if (on && !window.confirm('Turn maintenance ON? Students, teachers and administrators will be shown the maintenance page until you turn it off. You can still use this owner page.')) return;
+    if (on && !(await confirmDialog({ title: 'Turn maintenance ON?', message: 'Students, teachers and administrators will be shown the maintenance page until you turn it off. You can still use this owner page.', confirmLabel: 'Turn ON', tone: 'danger' }))) return;
     setBusy(true); setMsg(null);
     try {
       await ownerMaintenanceSave({ on, title, reason, backAt: back });

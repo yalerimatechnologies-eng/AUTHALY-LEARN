@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../services/dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff, History, RotateCcw, Save, Send } from 'lucide-react';
 import { ownerConfigGet, ownerConfigPublish, ownerConfigRollback, ownerConfigSave, type ConfigVersion } from '../../services/ownerService';
@@ -91,7 +92,7 @@ export const OwnerAppearance: React.FC = () => {
   const publish = () => run(async () => {
     if (!cfg) return '';
     if (problem) throw new Error(problem);
-    if (!window.confirm('Publish these settings? Every student and teacher will see them.')) return 'Cancelled. Nothing changed.';
+    if (!(await confirmDialog({ title: 'Publish these settings?', message: 'Every student and teacher will see them.', confirmLabel: 'Publish' }))) return 'Cancelled. Nothing changed.';
     await ownerConfigSave(cfg);
     const v = await ownerConfigPublish(note.trim());
     setSaved(JSON.stringify(cfg));
@@ -101,14 +102,14 @@ export const OwnerAppearance: React.FC = () => {
     return `Published as version ${v}. Devices pick it up when they open the app or within 5 minutes.`;
   });
   const rollback = (h: ConfigVersion) => run(async () => {
-    if (!window.confirm(`Go back to version ${h.id}? It becomes the live look for everyone.`)) return 'Cancelled. Nothing changed.';
+    if (!(await confirmDialog({ title: `Go back to version ${h.id}?`, message: 'It becomes the live look for everyone.', confirmLabel: 'Go back' }))) return 'Cancelled. Nothing changed.';
     await ownerConfigRollback(h.id);
     await refreshSiteConfig();
     await load();
     return `Went back to version ${h.id}.`;
   });
-  const restoreDefaults = () => {
-    if (!window.confirm('Put every setting back to the original Authaly look? This only changes your draft until you publish.')) return;
+  const restoreDefaults = async () => {
+    if (!(await confirmDialog({ title: 'Restore the original look?', message: 'Every setting goes back to the original Authaly look. This only changes your draft until you publish.', confirmLabel: 'Restore' }))) return;
     setCfg(DEFAULT_CONFIG);
     if (onPage) previewConfig(DEFAULT_CONFIG);
     setMsg({ ok: true, text: 'Original settings loaded into the draft. Publish to use them.' });
