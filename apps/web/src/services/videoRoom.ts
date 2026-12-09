@@ -26,6 +26,9 @@ interface Link {
   channel: RTCDataChannel;
   sendersVideo: RTCRtpSender | null;
   lostAt: number;
+  born: number;
+  bytes: number;
+  flowAt: number;
 }
 
 export interface RoomOptions { sessionId: string; self: Person; audio: MediaStreamTrack | null; video: MediaStreamTrack | null; onNotice?: (text: string) => void }
@@ -58,6 +61,7 @@ export class VideoRoom {
   /** Whether a relay server is available for people whose network blocks direct links. */
   public relay = false;
   private ice: RTCIceServer[] = [];
+  private fails = new Map<string, number>();
   private startedAt = 0;
   private linkNotice = '';
 
@@ -241,10 +245,11 @@ export class VideoRoom {
   }
 
   private makeLink(id: string, offerer: boolean): Link {
-    const pc = new RTCPeerConnection({ iceServers: this.ice });
+    // After a link has failed once, the next try goes only through the relay, because the direct route is blocked.
+    const pc = new RTCPeerConnection({ iceServers: this.ice, ...(this.relay && (this.fails.get(id) ?? 0) >= 1 ? { iceTransportPolicy: 'relay' as RTCIceTransportPolicy } : {}) });
     const stream = new MediaStream();
     const channel = pc.createDataChannel('board', { negotiated: true, id: 1 });
-    const link: Link = { id, pc, polite: this.me.id > id, making: false, stream, channel, sendersVideo: null, lostAt: 0 };
+    const link: Link = { id, pc, polite: this.me.id > id, making: false, stream, channel, sendersVideo: null, lostAt: 0, born: Date.now(), bytes: 0, flowAt: Date.now() };
     this.links.set(id, link);
     pc.ontrack = (e) => {
       if (!stream.getTracks().includes(e.track)) stream.addTrack(e.track);
@@ -329,6 +334,7 @@ export class VideoRoom {
     // A link that went quiet is rebuilt, not abandoned. The one with the larger id starts, so both sides do not start together.
     this.links.forEach((l, id) => {
       if (l.pc.connectionState === 'connected') this.seen.set(id, now);
+      this.watch(l, id, now);
       if (l.lostAt && now - l.lostAt > (this.me.id > id ? 8000 : 25000)) this.nudge(id);
     });
     // A person is removed only after a real goodbye, or after two minutes with no sign of life at all.
@@ -338,6 +344,24 @@ export class VideoRoom {
       if (now - last > 120000) this.dropPerson(id);
     });
     this.checkStuck();
+  }
+
+  // A link must really carry sound or picture. "Connected" alone is not enough: on some networks the handshake finishes
+  // but nothing flows. A link that never opens, or opens and stays silent, is rebuilt, and the next try uses the relay only.
+  private watch(l: Link, id: string, now: number): void {
+    const state = l.pc.connectionState;
+    if (state !== 'connected') {
+      if (state !== 'disconnected' && state !== 'failed' && now - l.born > 14000) { this.fails.set(id, (this.fails.get(id) ?? 0) + 1); this.nudge(id); }
+      return;
+    }
+    const who = this.people.get(id);
+    if (!who || !(who.mic || who.camera)) { l.flowAt = now; return; }
+    void l.pc.getStats().then((stats) => {
+      let bytes = 0;
+      stats.forEach((r) => { if (r.type === 'inbound-rtp' && typeof r.bytesReceived === 'number') bytes += r.bytesReceived; });
+      if (bytes > l.bytes) { l.bytes = bytes; l.flowAt = Date.now(); this.fails.set(id, 0); return; }
+      if (Date.now() - l.flowAt > 12000 && this.links.get(id) === l) { this.fails.set(id, (this.fails.get(id) ?? 0) + 1); this.nudge(id); }
+    }).catch(() => undefined);
   }
 
   // Other people are here but no link has opened: say so plainly and offer another try.

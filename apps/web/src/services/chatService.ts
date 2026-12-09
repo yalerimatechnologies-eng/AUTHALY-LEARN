@@ -88,6 +88,7 @@ const SIGNED_URL_SECONDS = 6 * 60 * 60;
 const DRAFTS_STORAGE_KEY = 'authaly.chat.drafts.v3';
 const ACTIVE_RECIPIENT_STORAGE_KEY = 'authaly.chat.activeRecipient.v3';
 const TYPING_CHANNEL = 'authaly-chat-typing';
+const PING_CHANNEL = 'authaly-chat-ping';
 
 function newId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -129,6 +130,8 @@ class ChatService {
   private connecting: Promise<void> | null = null;
   private msgChannel: RealtimeChannel | null = null;
   private typingChannel: RealtimeChannel | null = null;
+  private pingChannel: RealtimeChannel | null = null;
+  private pollTimer = 0;
   private subscribedOnce = false;
   private loadedThreads: Set<string> = new Set();
   private pendingVoice: Map<string, PendingVoice> = new Map();
@@ -467,6 +470,36 @@ class ChatService {
       })
       .subscribe();
     this.typingChannel = typing;
+
+    // Fast path. The sender announces the new message's id the moment it is saved. The announcement carries no content,
+    // so nobody can fake a message with it: the receiver reads the real row, which the database only returns if allowed.
+    const ping = client.channel(PING_CHANNEL, { config: { broadcast: { self: false } } });
+    ping.on('broadcast', { event: 'new' }, ({ payload }) => {
+      const p = payload as { id?: string; thread?: string } | null;
+      if (!p || typeof p.id !== 'string' || typeof p.thread !== 'string') return;
+      if (!me.isAdmin && p.thread !== me.uid && p.thread !== ALL_CLIENTS_ID) return;
+      if (this.state.messages.some((m) => m.id === p.id && m.status === 'sent')) return;
+      void this.pullOne(p.id);
+    }).subscribe();
+    this.pingChannel = ping;
+    // If the live connection is down or silent, ask the server directly every few seconds while the app is on screen.
+    window.clearInterval(this.pollTimer);
+    this.pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && this.state.connection !== 'online') void this.gapFill();
+    }, 4000);
+  }
+
+  private async pullOne(id: string): Promise<void> {
+    const c = this.supabase;
+    const me = this.identity;
+    if (!c || !me) return;
+    const { data } = await c.from('chat_messages').select(COLUMNS).eq('id', id).is('deleted_at', null).maybeSingle();
+    if (!data) return;
+    const incoming = this.mapRow(data as unknown as ChatMessageRow);
+    const fresh = !this.state.messages.some((m) => m.id === incoming.id);
+    this.mergeMessages([incoming]);
+    this.scheduleUnreadRefresh();
+    if (fresh && incoming.senderId !== me.uid) showAlert(incoming.senderName, incoming.messageType === 'text' ? incoming.textContent ?? 'New message' : incoming.messageType === 'file' ? (incoming.mediaMime?.startsWith('image/') ? 'Photo' : incoming.mediaName ?? 'File') : 'Voice message', `chat-${incoming.threadId}`);
   }
 
   /** Typing/recording signals contain no message content. Only relevant ones are surfaced. */
@@ -499,9 +532,12 @@ class ChatService {
     if (c) {
       if (this.msgChannel) void c.removeChannel(this.msgChannel);
       if (this.typingChannel) void c.removeChannel(this.typingChannel);
+      if (this.pingChannel) void c.removeChannel(this.pingChannel);
+      window.clearInterval(this.pollTimer);
     }
     this.msgChannel = null;
     this.typingChannel = null;
+    this.pingChannel = null;
     if (this.listenersBound) {
       window.removeEventListener('online', this.onOnline);
       window.removeEventListener('offline', this.onOffline);
@@ -838,6 +874,7 @@ class ChatService {
     }
     this.pendingVoice.delete(msg.id);
     this.pendingFiles.delete(msg.id);
+    void this.pingChannel?.send({ type: 'broadcast', event: 'new', payload: { id: msg.id, thread: msg.threadId } }).catch(() => undefined);
     this.mergeMessages([this.mapRow(data as unknown as ChatMessageRow)]);
   }
 

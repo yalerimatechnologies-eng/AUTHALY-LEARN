@@ -8,7 +8,8 @@ const ICE: RTCConfiguration = {
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }],
 };
 // Relay servers are added when the owner has set one up, so students on networks that block direct links can still join.
-const refreshIce = async (): Promise<void> => { ICE.iceServers = (await loadIceServers()).servers; };
+let relayOk = false;
+const refreshIce = async (): Promise<void> => { const set = await loadIceServers(); ICE.iceServers = set.servers; relayOk = set.relay; };
 const POLL_MS = 2000;
 // Picture quality follows the teacher's network. A weak network keeps the picture small so the voice stays clear.
 const videoBits = () => (networkLevel() === 'slow' ? 150_000 : 400_000);
@@ -194,6 +195,7 @@ export function joinLive(
   let joinId = 0;
   let answered = false;
   let since = 0;
+  let tries = 0;
   let busy = false;
   let offAt = 0;
   let stopped = false;
@@ -223,6 +225,8 @@ export function joinLive(
       // Weak networks get longer before a retry.
       const stale = state !== 'connected' && Date.now() - since > (networkLevel() === 'slow' ? 45000 : 25000);
       if (s.sessionId !== sessionId || !joinId || state === 'failed' || stale) {
+        // A first attempt that did not connect means the direct route is blocked, so the next one uses the relay only.
+        tries = s.sessionId === sessionId && joinId ? tries + 1 : 0;
         reset();
         sessionId = s.sessionId;
         since = Date.now();
@@ -246,7 +250,7 @@ export function joinLive(
       answered = true;
       await refreshIce();
       if (stopped) return;
-      const peer = new RTCPeerConnection(ICE);
+      const peer = new RTCPeerConnection(relayOk && tries >= 1 ? { ...ICE, iceTransportPolicy: 'relay' } : ICE);
       pc = peer;
       peer.ontrack = (e) => onStream(e.streams[0] ?? new MediaStream([e.track]));
       peer.onconnectionstatechange = () => {
