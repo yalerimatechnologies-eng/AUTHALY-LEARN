@@ -41,8 +41,8 @@ async function fetchFromGithub(): Promise<ReleaseResult> {
   try {
     const r = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(12000) });
     if (r.status === 404) result = { kind: 'none' };
-    else if (r.status === 403 || r.status === 429) result = { kind: 'error', reason: 'GitHub is limiting requests right now. Try again in a few minutes.' };
-    else if (!r.ok) result = { kind: 'error', reason: `GitHub answered with error ${r.status}.` };
+    else if (r.status === 403 || r.status === 429) result = { kind: 'error', reason: 'Too many requests right now. Try again in a few minutes.' };
+    else if (!r.ok) result = { kind: 'error', reason: `The release server answered with error ${r.status}.` };
     else {
       const j = (await r.json()) as { tag_name?: string; name?: string; published_at?: string; html_url?: string; assets?: Array<{ name: string; size: number; download_count: number; browser_download_url: string }> };
       const asset = (j.assets ?? []).find((a) => /\.apk$/i.test(a.name));
@@ -52,7 +52,7 @@ async function fetchFromGithub(): Promise<ReleaseResult> {
         : { kind: 'none' };
     }
   } catch {
-    result = { kind: 'error', reason: 'Could not reach GitHub. Check your internet and try again.' };
+    result = { kind: 'error', reason: 'Could not reach the release server. Check your internet and try again.' };
   }
   return result;
 }
@@ -144,7 +144,7 @@ export const ownerPolicySave = (p: { enabled: boolean; onStart: boolean; hours: 
 /** Reads the newest GitHub release so the owner does not have to type the link, size and checksum by hand. */
 export async function githubDraft(): Promise<{ name: string; code: number; url: string; sha256: string; size: number; notes: string }> {
   const r = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(12000) });
-  if (!r.ok) throw new Error(r.status === 404 ? 'No GitHub release found.' : `GitHub answered with error ${r.status}.`);
+  if (!r.ok) throw new Error(r.status === 404 ? 'No GitHub release found.' : `The release server answered with error ${r.status}.`);
   const j = (await r.json()) as { tag_name?: string; assets?: Array<{ name: string; size: number; digest?: string; browser_download_url: string }> };
   const a = (j.assets ?? []).find((x) => /\.apk$/i.test(x.name));
   if (!j.tag_name || !a) throw new Error('The newest GitHub release has no .apk file.');

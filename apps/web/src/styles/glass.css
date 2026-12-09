@@ -136,3 +136,38 @@ html[data-glass='off'] .authaly-dlg-back { -webkit-backdrop-filter: none; backdr
   html[data-glass='on'][data-theme='dark'] .authaly-glass, html[data-glass='on'][data-theme='dark'] .authaly-glass-bar, html[data-glass='on'][data-theme='dark'] .authaly-dlg,
   html[data-glass='on'][data-theme='dark'] aside[class*='backdrop-blur'], html[data-glass='on'][data-theme='dark'] .lg-surface { background: rgba(18, 27, 46, 0.95); }
 }
+
+/* LIQUID-BOOST (3.2.3): about 2x the original glass */
+html[data-glass='on'] { --lg-blur: 44px; --lg-sat: 200%; --lg-tint: rgba(255,255,255,0.3); --lg-edge: rgba(255,255,255,0.9); --lg-shadow: 0 28px 60px -24px rgba(6,18,43,0.65), 0 2px 0 rgba(255,255,255,0.5) inset; }
+html[data-glass='on'][data-glass-lite='1'] { --lg-blur: 18px; --lg-sat: 160%; }
+html[data-glass='on'].lg-typing { --lg-blur: 14px; }
+html[data-glass='on'].dark, html[data-glass='on'][data-theme='dark'] { --lg-tint: rgba(18,28,52,0.34); --lg-edge: rgba(170,200,255,0.5); }
+@keyframes lg-sheen { 0% { background-position: -140% 0, 0 0; } 100% { background-position: 240% 0, 0 0; } }
+@keyframes lg-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+html[data-glass='on'] .authaly-glass, html[data-glass='on'] .authaly-glass-bar, html[data-glass='on'] .lg-surface, html[data-glass='on'] .authaly-dlg {
+  background-image: linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.28) 50%, transparent 65%), linear-gradient(155deg, rgba(255,255,255,0.35), var(--lg-tint) 55%, rgba(255,255,255,0.12));
+  background-size: 250% 100%, 100% 100%; background-repeat: no-repeat; animation: lg-sheen 9s linear infinite;
+  box-shadow: inset 0 2px 0 rgba(255,255,255,0.95), inset 0 -2px 6px rgba(255,255,255,0.35), inset 0 0 28px rgba(255,255,255,0.28), var(--lg-shadow);
+}
+html[data-glass='on'] .lg-btn { backdrop-filter: blur(30px) saturate(190%); -webkit-backdrop-filter: blur(30px) saturate(190%); box-shadow: inset 0 2px 0 rgba(255,255,255,0.9), inset 0 -3px 8px rgba(255,255,255,0.3), 0 10px 22px -10px rgba(6,18,43,0.5); }
+html[data-glass='on'] nav.authaly-glass-bar:not(.fixed) { animation: lg-sheen 9s linear infinite, lg-float 5s ease-in-out infinite; }
+html[data-glass='on'][data-glass-lite='1'] .authaly-glass, html[data-glass='on'][data-glass-lite='1'] .authaly-glass-bar, html[data-glass='on'][data-glass-lite='1'] .lg-surface, html[data-glass='on'][data-glass-lite='1'] .authaly-dlg, html[data-glass='on'].lg-typing .authaly-glass-bar { animation: none; }
+@media (prefers-reduced-motion: reduce) { html[data-glass='on'] .authaly-glass, html[data-glass='on'] .authaly-glass-bar, html[data-glass='on'] .lg-surface, html[data-glass='on'] .authaly-dlg, html[data-glass='on'] nav.authaly-glass-bar { animation: none !important; } }
+
+/* LIQUID-NAV-CHAT (3.2.3): bigger moving navigation icons and a richer chat */
+nav.authaly-glass-bar > button > span.rounded-2xl { padding: 8px 22px; }
+nav.authaly-glass-bar > button svg { width: 26px; height: 26px; transition: transform .5s cubic-bezier(.34,1.56,.64,1), filter .3s; }
+nav.authaly-glass-bar > button { font-weight: 600; letter-spacing: .01em; }
+html[data-glass='on'] nav.authaly-glass-bar .authaly-nav-active svg { transform: translateY(-3px) scale(1.22); filter: drop-shadow(0 6px 8px rgba(0,85,255,.45)); color: #0055ff; }
+html[data-glass='on'] nav.authaly-glass-bar > button:active svg { transform: scale(.86); }
+html[data-glass='on'] .lg-blob { box-shadow: inset 0 2px 0 rgba(255,255,255,.95), inset 0 -4px 10px rgba(0,120,255,.22), 0 12px 26px -8px rgba(0,85,255,.55), 0 0 0 1px rgba(255,255,255,.6); transition-duration: .55s; transition-timing-function: cubic-bezier(.34,1.45,.5,1); }
+html[data-glass='on'] .lg-blob::after { content: ''; position: absolute; inset: 3px 12% auto; height: 38%; border-radius: 999px; background: linear-gradient(rgba(255,255,255,.85), rgba(255,255,255,0)); pointer-events: none; }
+@keyframes lg-pop { 0% { opacity: 0; transform: translateY(10px) scale(.94); } 100% { opacity: 1; transform: none; } }
+.authaly-bubble-mine, .authaly-bubble-theirs { border-radius: 22px; padding: 10px 14px; animation: lg-pop .32s cubic-bezier(.34,1.4,.5,1) both; box-shadow: 0 8px 18px -10px rgba(6,18,43,.45); line-height: 1.42; }
+.authaly-bubble-mine { border-bottom-right-radius: 7px; background-image: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,0) 45%), var(--bubble-mine, linear-gradient(135deg,#1f6bff,#0048d9)); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 10px 20px -10px rgba(0,72,217,.65); }
+.authaly-bubble-theirs { border-bottom-left-radius: 7px; border: 1px solid rgba(15,30,60,.07); }
+html[data-glass='on'] .authaly-bubble-theirs { background: linear-gradient(155deg, rgba(255,255,255,.85), rgba(255,255,255,.55)); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 8px 18px -10px rgba(6,18,43,.4); }
+html[data-glass='on'][data-theme='dark'] .authaly-bubble-theirs { background: linear-gradient(155deg, rgba(40,56,92,.7), rgba(24,34,60,.5)); border-color: rgba(150,185,255,.18); color: #eef3ff; }
+form input[type='text'], form textarea { border-radius: 999px; }
+html[data-glass='on'] form:has(button[aria-label='Send']) { background: linear-gradient(155deg, rgba(255,255,255,.7), rgba(255,255,255,.4)); backdrop-filter: blur(30px) saturate(200%); -webkit-backdrop-filter: blur(30px) saturate(200%); border-top: 1px solid rgba(255,255,255,.9); box-shadow: 0 -10px 30px -18px rgba(6,18,43,.4); }
+@media (prefers-reduced-motion: reduce) { .authaly-bubble-mine, .authaly-bubble-theirs { animation: none; } nav.authaly-glass-bar > button svg { transition: none; } }
