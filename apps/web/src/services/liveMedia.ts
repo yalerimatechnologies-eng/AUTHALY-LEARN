@@ -1,14 +1,16 @@
 import { networkLevel } from './network';
+import { cleanTrack, micConstraints } from './voiceClean';
 
-export interface LocalMedia { audio: MediaStreamTrack | null; video: MediaStreamTrack | null; problem: string }
+export interface LocalMedia { audio: MediaStreamTrack | null; video: MediaStreamTrack | null; problem: string; stopAudio?: () => void }
 
 // Asks for the microphone and camera separately, so a refused camera never costs the person their sound.
 export async function getLocalMedia(wantVideo: boolean): Promise<LocalMedia> {
   const out: LocalMedia = { audio: null, video: null, problem: '' };
   if (!navigator.mediaDevices?.getUserMedia) return { ...out, problem: 'This phone or browser cannot use the camera or microphone.' };
   try {
-    const a = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: { ideal: 48000 }, sampleSize: { ideal: 16 } } });
-    out.audio = a.getAudioTracks()[0] ?? null;
+    const a = await navigator.mediaDevices.getUserMedia({ audio: micConstraints() });
+    const raw = a.getAudioTracks()[0] ?? null;
+    if (raw) { const c = cleanTrack(raw); out.audio = c.track; out.stopAudio = c.stop; }
   } catch { out.problem = 'The microphone is blocked. You can listen, but others cannot hear you.'; }
   if (wantVideo) {
     try {

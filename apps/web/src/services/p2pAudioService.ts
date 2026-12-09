@@ -1,3 +1,4 @@
+import { createGate, micConstraints, type Gate } from './voiceClean';
 import { networkLevel } from './network';
 import { startHost } from './liveAudio';
 import { currentPerson, VideoRoom } from './videoRoom';
@@ -43,6 +44,7 @@ class P2PAudioService {
   private processedStream: MediaStream | null = null;
   private audioContext: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
+  private gate: Gate | null = null;
   private levelInterval: number | null = null;
   private stopHost: (() => Promise<void>) | null = null;
   private room: VideoRoom | null = null;
@@ -138,14 +140,7 @@ class P2PAudioService {
 
     // 24 kHz Super-Wideband speech capture with hardware echo/noise cancellation
     const rawStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-        channelCount: 1,
-        // Stronger noise removal where the browser offers it.
-        ...({ voiceIsolation: true } as MediaTrackConstraints),
-      },
+      audio: micConstraints(),
       video: false,
     }).catch((e: unknown) => {
       this.cameraStream?.getTracks().forEach((t) => t.stop());
@@ -207,8 +202,11 @@ class P2PAudioService {
     presenceBoost.connect(airShelf);
     airShelf.connect(compressor);
     compressor.connect(makeupGain);
-    makeupGain.connect(this.analyser);
-    makeupGain.connect(destination);
+    // Noise gate: keeps a nearby phone, a fan or the street out of the class.
+    this.gate = createGate(this.audioContext);
+    makeupGain.connect(this.gate.input);
+    this.gate.output.connect(this.analyser);
+    this.gate.output.connect(destination);
 
     this.processedStream = destination.stream;
 
@@ -270,6 +268,8 @@ class P2PAudioService {
       clearInterval(this.levelInterval);
       this.levelInterval = null;
     }
+    this.gate?.stop();
+    this.gate = null;
     this.cameraStream?.getTracks().forEach((track) => track.stop());
     this.cameraStream = null;
     this.mediaStream?.getTracks().forEach((track) => track.stop());

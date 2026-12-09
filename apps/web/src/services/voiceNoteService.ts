@@ -1,5 +1,6 @@
 import { networkLevel } from './network';
 import { enterQuiet, leaveQuiet } from './quiet';
+import { createGate, micConstraints, type Gate } from './voiceClean';
 
 export interface RecordedVoiceNote {
   blob: Blob;
@@ -42,6 +43,7 @@ class VoiceNoteRecorderService {
   private rawStream: MediaStream | null = null;
   private quiet = false;
   private audioContext: AudioContext | null = null;
+  private gate: Gate | null = null;
   private segmentStart = 0;
   private accumulatedMs = 0;
   private state: RecorderState = 'idle';
@@ -62,14 +64,14 @@ class VoiceNoteRecorderService {
     }
 
     this.rawStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...({ voiceIsolation: true } as MediaTrackConstraints) },
+      audio: micConstraints(),
       video: false,
     });
 
     let recordStream: MediaStream = this.rawStream;
     try {
       // Voice clean-up chain; falls back to the raw stream if the browser refuses it.
-      const ctx = new AudioContext();
+      const ctx = new AudioContext({ sampleRate: 48000 });
       const source = ctx.createMediaStreamSource(this.rawStream);
       const highPass = ctx.createBiquadFilter();
       highPass.type = 'highpass';
@@ -80,10 +82,14 @@ class VoiceNoteRecorderService {
       presence.gain.value = 4;
       const compressor = ctx.createDynamicsCompressor();
       const destination = ctx.createMediaStreamDestination();
+      // Same noise gate as the live class, so a fan or a nearby phone is not recorded.
+      const gate = createGate(ctx);
+      this.gate = gate;
       source.connect(highPass);
       highPass.connect(presence);
       presence.connect(compressor);
-      compressor.connect(destination);
+      compressor.connect(gate.input);
+      gate.output.connect(destination);
       this.audioContext = ctx;
       recordStream = destination.stream;
     } catch {
@@ -94,7 +100,7 @@ class VoiceNoteRecorderService {
     this.chunks = [];
     this.mediaRecorder = new MediaRecorder(recordStream, {
       ...(mimeType ? { mimeType } : {}),
-      audioBitsPerSecond: networkLevel() === 'slow' ? 16000 : 32000,
+      audioBitsPerSecond: networkLevel() === 'slow' ? 24000 : 64000,
     });
     this.mediaRecorder.ondataavailable = (event: BlobEvent) => {
       if (event.data && event.data.size > 0) this.chunks.push(event.data);
@@ -159,6 +165,8 @@ class VoiceNoteRecorderService {
       this.rawStream.getTracks().forEach((t) => t.stop());
       this.rawStream = null;
     }
+    this.gate?.stop();
+    this.gate = null;
     if (this.audioContext) {
       void this.audioContext.close();
       this.audioContext = null;

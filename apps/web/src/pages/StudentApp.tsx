@@ -16,6 +16,7 @@ import {
   Radio, Send, Trash2, UserCircle, Wifi, WifiOff, X,
 } from 'lucide-react';
 import { Profile } from '../components/student/Profile';
+import { AttachButton, FileBubble, messageLabel } from '../components/ChatAttach';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { MaintenanceBanner } from '../components/MaintenanceBanner';
 import { useSiteConfig } from '../services/siteConfig';
@@ -166,7 +167,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
 
   const latest = thread[thread.length - 1];
   const suggestions = latest && latest.senderRole !== 'client' && !draft && !replyTo && chat.isChatEnabled
-    ? quickReplies({ text: latest.textContent, voice: latest.messageType === 'voice' }, 'student')
+    ? quickReplies({ text: latest.messageType === 'text' ? latest.textContent : undefined, voice: latest.messageType === 'voice' }, 'student')
     : [];
 
   const send = async (e: React.FormEvent) => {
@@ -323,10 +324,12 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
                     {m.threadId === ALL_CLIENTS_ID && <Megaphone className="mb-1 h-4 w-4 text-[#0099cc]" aria-label="Sent to everyone" />}
                     {q && (
                       <div className="mb-1 truncate rounded-lg border-l-2 border-[#00C8FF] bg-black/10 px-2 py-1 text-xs">
-                        {q.messageType === 'voice' ? 'Voice message' : q.textContent}
+                        {messageLabel(q)}
                       </div>
                     )}
-                    {m.messageType === 'voice' ? (
+                    {m.messageType === 'file' ? (
+                      <FileBubble m={m} />
+                    ) : m.messageType === 'voice' ? (
                       <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} seed={m.id} mine={mine} />
                     ) : (
                       <p className="whitespace-pre-wrap text-[15px] leading-snug">{m.textContent}</p>
@@ -359,7 +362,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
           )}
           {replyTo && (
             <div className="mb-2 flex items-center justify-between rounded-xl border-l-4 border-[#0055FF] bg-[#F1F5F9] px-3 py-1.5 text-xs">
-              <span className="truncate">{replyTo.messageType === 'voice' ? 'Voice message' : replyTo.textContent}</span>
+              <span className="truncate">{messageLabel(replyTo)}</span>
               <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply"><X className="h-4 w-4" /></button>
             </div>
           )}
@@ -390,6 +393,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
             </div>
           ) : (
             <form onSubmit={send} className="flex items-end gap-2">
+              <AttachButton disabled={!chat.isChatEnabled} onFile={(f) => chatEngine.sendFile(uid, f)} className={`${round} bg-[#F1F5F9]`} />
               <textarea
                 value={draft}
                 onChange={(e) => onDraft(e.target.value)}

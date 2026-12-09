@@ -1,10 +1,11 @@
+import { FILE_BUCKET, cleanName, fileProblem, mimeOf, shrinkImage, storageName } from './chatFiles';
 import { showAlert } from './alerts';
 import { getSupabaseClient } from './authService';
 import { networkLevel } from './network';
 import { voiceNoteRecorder, describeMicError, type RecordedVoiceNote } from './voiceNoteService';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 
-export type ChatMessageType = 'text' | 'voice';
+export type ChatMessageType = 'text' | 'voice' | 'file';
 export type MessageStatus = 'sending' | 'sent' | 'failed';
 export type ConnectionState = 'connecting' | 'online' | 'offline';
 
@@ -20,6 +21,10 @@ export interface ChatMessage {
   audioUrl?: string; // playable URL (signed Storage URL, local blob, or legacy data URL)
   mediaPath?: string; // Storage object path inside the private voice-notes bucket
   durationSeconds?: number;
+  mediaName?: string;
+  mediaMime?: string;
+  mediaBytes?: number;
+  fileUrl?: string; // signed link or a local copy for a file or photo
   createdAt: string;
   status: MessageStatus;
   failureReason?: string;
@@ -51,6 +56,9 @@ interface ChatMessageRow {
   text_content: string | null;
   media_storage_path: string | null;
   duration_seconds: number | null;
+  media_name?: string | null;
+  media_mime?: string | null;
+  media_bytes?: number | null;
   created_at: string;
   read_at: string | null;
   reply_to_id: string | null;
@@ -70,7 +78,7 @@ export const ALL_CLIENTS_ID = 'ALL_CLIENTS';
 export const ALL_CLIENTS_LABEL = 'All Clients (Global Broadcast)';
 
 const COLUMNS =
-  'id,sender_id,sender_name,sender_role,recipient_id,thread_id,message_type,text_content,media_storage_path,duration_seconds,created_at,read_at,reply_to_id,deleted_at';
+  'id,sender_id,sender_name,sender_role,recipient_id,thread_id,message_type,text_content,media_storage_path,duration_seconds,media_name,media_mime,media_bytes,created_at,read_at,reply_to_id,deleted_at';
 const PAGE_SIZE = 50;
 const ADMIN_RECENT_LIMIT = 100;
 const MAX_VOICE_BYTES = 15 * 1024 * 1024;
@@ -126,6 +134,9 @@ class ChatService {
   private pendingVoice: Map<string, PendingVoice> = new Map();
   private audioUrlCache: Map<string, string> = new Map();
   private audioInflight: Set<string> = new Set();
+  private fileUrlCache: Map<string, string> = new Map();
+  private fileInflight: Set<string> = new Set();
+  private pendingFiles: Map<string, { file: File; path: string; mime: string }> = new Map();
   private localBlobUrls: Set<string> = new Set();
   private typingTimeouts: Record<string, number> = {};
   private recordingTimeouts: Record<string, number> = {};
@@ -232,10 +243,14 @@ class ChatService {
       senderRole: row.sender_role,
       recipientId: row.recipient_id,
       threadId: row.thread_id ?? (row.recipient_id === ALL_CLIENTS_ID ? ALL_CLIENTS_ID : row.sender_id),
-      messageType: row.message_type === 'voice' ? 'voice' : 'text',
+      messageType: row.message_type === 'voice' ? 'voice' : row.message_type === 'file' ? 'file' : 'text',
       textContent: row.text_content ?? undefined,
       mediaPath: legacy ? undefined : path,
-      audioUrl: legacy ? path : path ? this.audioUrlCache.get(path) : undefined,
+      audioUrl: row.message_type === 'file' ? undefined : legacy ? path : path ? this.audioUrlCache.get(path) : undefined,
+      mediaName: row.media_name ?? undefined,
+      mediaMime: row.media_mime ?? undefined,
+      mediaBytes: row.media_bytes ?? undefined,
+      fileUrl: row.message_type === 'file' && path ? this.fileUrlCache.get(path) : undefined,
       durationSeconds: row.duration_seconds ?? undefined,
       createdAt: row.created_at,
       status: 'sent',
@@ -249,7 +264,7 @@ class ChatService {
     for (const m of this.state.messages) byId.set(m.id, m);
     for (const m of incoming) {
       const existing = byId.get(m.id);
-      byId.set(m.id, { ...existing, ...m, audioUrl: m.audioUrl || existing?.audioUrl });
+      byId.set(m.id, { ...existing, ...m, audioUrl: m.audioUrl || existing?.audioUrl, fileUrl: m.fileUrl || existing?.fileUrl });
     }
     this.state.messages = Array.from(byId.values()).sort((a, b) => {
       const d = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
@@ -260,6 +275,7 @@ class ChatService {
       if (m.messageType === 'voice' && m.mediaPath && !byId.get(m.id)?.audioUrl) {
         void this.resolveAudioUrl(m.id, m.mediaPath);
       }
+      if (m.messageType === 'file' && m.mediaPath && !byId.get(m.id)?.fileUrl) void this.resolveFileUrl(m.mediaPath);
     }
   }
 
@@ -271,6 +287,19 @@ class ChatService {
   private patchMessage(id: string, patch: Partial<ChatMessage>): void {
     this.state.messages = this.state.messages.map((m) => (m.id === id ? { ...m, ...patch } : m));
     this.notify();
+  }
+
+  private async resolveFileUrl(path: string): Promise<void> {
+    const c = this.supabase;
+    if (!c || this.fileUrlCache.has(path) || this.fileInflight.has(path)) return;
+    this.fileInflight.add(path);
+    try {
+      const { data, error } = await c.storage.from(FILE_BUCKET).createSignedUrl(path, SIGNED_URL_SECONDS);
+      if (error || !data) { console.warn('[authaly:file_url]', error?.message); return; }
+      this.fileUrlCache.set(path, data.signedUrl);
+      this.state.messages = this.state.messages.map((m) => (m.mediaPath === path ? { ...m, fileUrl: data.signedUrl } : m));
+      this.notify();
+    } finally { this.fileInflight.delete(path); }
   }
 
   private async resolveAudioUrl(messageId: string, path: string): Promise<void> {
@@ -373,7 +402,7 @@ class ChatService {
         const incoming = this.mapRow(row);
         this.mergeMessages([incoming]);
         this.scheduleUnreadRefresh();
-        if (incoming.senderId !== me.uid) showAlert(incoming.senderName, incoming.messageType === 'text' ? incoming.textContent ?? 'New message' : 'Voice message', `chat-${incoming.threadId}`);
+        if (incoming.senderId !== me.uid) showAlert(incoming.senderName, incoming.messageType === 'text' ? incoming.textContent ?? 'New message' : incoming.messageType === 'file' ? (incoming.mediaMime?.startsWith('image/') ? 'Photo' : incoming.mediaName ?? 'File') : 'Voice message', `chat-${incoming.threadId}`);
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_messages' }, (payload) => {
         const row = payload.new as ChatMessageRow;
@@ -490,6 +519,8 @@ class ChatService {
     this.localBlobUrls.clear();
     this.pendingVoice.clear();
     this.audioUrlCache.clear();
+    this.fileUrlCache.clear();
+    this.pendingFiles.clear();
     this.loadedThreads.clear();
     this.subscribedOnce = false;
     this.identity = null;
@@ -615,10 +646,18 @@ class ChatService {
 
   // ---------- permanent deletion and export ----------
   private async removeFiles(paths: unknown): Promise<void> {
-    const files = ((paths ?? []) as string[]).filter((p) => !p.startsWith('data:') && !p.startsWith('storage:'));
-    if (!this.supabase || files.length === 0) return;
-    const { error } = await this.supabase.storage.from(VOICE_BUCKET).remove(files);
-    if (error) console.warn('[authaly:voice_delete]', error.message);
+    const all = ((paths ?? []) as string[]).filter((p) => !p.startsWith('data:') && !p.startsWith('storage:'));
+    if (!this.supabase || all.length === 0) return;
+    const files = all.filter((p) => p.includes('/files/'));
+    const voice = all.filter((p) => !p.includes('/files/'));
+    if (voice.length) {
+      const { error } = await this.supabase.storage.from(VOICE_BUCKET).remove(voice);
+      if (error) console.warn('[authaly:voice_delete]', error.message);
+    }
+    if (files.length) {
+      const { error } = await this.supabase.storage.from(FILE_BUCKET).remove(files);
+      if (error) console.warn('[authaly:file_delete]', error.message);
+    }
   }
 
   /** Administrators may delete anything; the server limits students to their own messages. */
@@ -779,6 +818,9 @@ class ChatService {
         text_content: msg.textContent ?? null,
         media_storage_path: msg.mediaPath ?? null,
         duration_seconds: msg.durationSeconds ?? null,
+        media_name: msg.mediaName ?? null,
+        media_mime: msg.mediaMime ?? null,
+        media_bytes: msg.mediaBytes ?? null,
         reply_to_id: msg.replyToId ?? null,
       })
       .select(COLUMNS)
@@ -795,6 +837,7 @@ class ChatService {
       return;
     }
     this.pendingVoice.delete(msg.id);
+    this.pendingFiles.delete(msg.id);
     this.mergeMessages([this.mapRow(data as unknown as ChatMessageRow)]);
   }
 
@@ -803,6 +846,10 @@ class ChatService {
     if (!msg || msg.status !== 'failed') return;
     if (msg.messageType === 'voice') {
       if (this.pendingVoice.has(id)) await this.deliverVoice(msg);
+      return;
+    }
+    if (msg.messageType === 'file') {
+      if (this.pendingFiles.has(id)) await this.deliverFile(msg);
       return;
     }
     await this.deliver(msg);
@@ -842,6 +889,46 @@ class ChatService {
     this.pendingVoice.set(id, { note, path });
     this.mergeMessages([msg]);
     await this.deliverVoice(msg);
+  }
+
+  /** Sends a photo or file. Large photos are shrunk first. Returns a message if it could not be sent. */
+  public async sendFile(recipientId: string, original: File, caption?: string): Promise<string | null> {
+    const early = fileProblem(original);
+    if (early) return early;
+    await this.connect();
+    const me = this.identity;
+    if (!me) return 'You are not signed in.';
+    const file = await shrinkImage(original);
+    const late = fileProblem(file);
+    if (late) return late;
+    const id = newId();
+    const threadId = me.isAdmin ? recipientId : me.uid;
+    const mime = mimeOf(file);
+    const path = `${threadId}/files/${id}-${storageName(file.name)}`;
+    const local = URL.createObjectURL(file);
+    this.localBlobUrls.add(local);
+    const msg = this.buildOptimistic(id, recipientId, {
+      messageType: 'file', mediaPath: path, mediaName: cleanName(file.name), mediaMime: mime, mediaBytes: file.size,
+      textContent: caption?.trim() ? caption.trim().slice(0, 1000) : cleanName(file.name), fileUrl: local,
+    });
+    if (!msg) return 'You are not signed in.';
+    this.pendingFiles.set(id, { file, path, mime });
+    this.mergeMessages([msg]);
+    await this.deliverFile(msg);
+    return null;
+  }
+
+  private async deliverFile(msg: ChatMessage): Promise<void> {
+    const c = this.supabase;
+    const pending = this.pendingFiles.get(msg.id);
+    if (!c || !pending) { this.patchMessage(msg.id, { status: 'failed', failureReason: 'Not connected.' }); return; }
+    this.patchMessage(msg.id, { status: 'sending', failureReason: undefined });
+    const { error } = await c.storage.from(FILE_BUCKET).upload(pending.path, pending.file, { contentType: pending.mime, upsert: false });
+    if (error && !/already exists|duplicate/i.test(error.message)) {
+      this.patchMessage(msg.id, { status: 'failed', failureReason: 'The file did not upload. Check your connection and tap retry.' });
+      return;
+    }
+    await this.deliver(msg);
   }
 
   private async deliverVoice(msg: ChatMessage): Promise<void> {

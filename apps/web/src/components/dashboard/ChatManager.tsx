@@ -12,7 +12,7 @@ export function toCsv(messages: ChatMessage[], names: Map<string, string>): stri
       names.get(m.threadId) ?? m.threadId,
       m.createdAt,
       m.senderName,
-      m.messageType === 'voice' ? `[voice message ${m.durationSeconds ?? 0}s]` : m.textContent ?? '',
+      m.messageType === 'voice' ? `[voice message ${m.durationSeconds ?? 0}s]` : m.messageType === 'file' ? `[file ${m.mediaName ?? ''}]` : m.textContent ?? '',
     ].map(cell).join(',')
   );
   return ['"Chat","Time","Sender","Message"', ...rows].join('\r\n');

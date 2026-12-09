@@ -13,11 +13,12 @@ import ClientProfilePanel from './ClientProfilePanel';
 import { ChatManager } from './ChatManager';
 import { RowsSkeleton } from './SkeletonLoader';
 import { ChatAudio } from '../ChatAudio';
+import { AttachButton, FileBubble, messageLabel } from '../ChatAttach';
 
 const initials = (name: string) => name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-const preview = (m?: ChatMessage) => (!m ? '' : m.messageType === 'voice' ? 'Voice message' : m.textContent ?? '');
+const preview = messageLabel;
 function dayLabel(iso: string): string {
   const day = new Date(iso).toDateString();
   if (day === new Date().toDateString()) return 'Today';
@@ -87,7 +88,7 @@ export const ChatView: React.FC = () => {
   const speaking = Boolean(chat.recordingUsers?.[to]);
   const last = conversation[conversation.length - 1];
   const suggestions = last && last.senderId !== CHAT_ADMIN_ID && !draft && !replyTo
-    ? quickReplies({ text: last.textContent, voice: last.messageType === 'voice' }, 'teacher')
+    ? quickReplies({ text: last.messageType === 'text' ? last.textContent : undefined, voice: last.messageType === 'voice' }, 'teacher')
     : [];
 
   const pickedMessages = conversation.filter((m) => picked.includes(m.id));
@@ -225,7 +226,7 @@ export const ChatView: React.FC = () => {
                   <div className={`mb-1.5 flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                     <div onClick={() => toggle(m.id)} className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${picked.includes(m.id) ? 'ring-4 ring-[#00C8FF]' : ''} ${mine ? 'rounded-br-md bg-gradient-to-br from-[#1f6bff] to-[#0048d9] text-white' : 'rounded-bl-md bg-white text-[#0A0D14]'}`}>
                       {quoted && <div className="mb-1 truncate rounded-lg border-l-2 border-[#00C8FF] bg-black/10 px-2 py-1 text-xs">{preview(quoted)}</div>}
-                      {m.messageType === 'voice' ? <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} seed={m.id} mine={mine} /> : <p className="whitespace-pre-wrap text-[15px] leading-snug">{m.textContent}</p>}
+                      {m.messageType === 'file' ? <FileBubble m={m} /> : m.messageType === 'voice' ? <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} seed={m.id} mine={mine} /> : <p className="whitespace-pre-wrap text-[15px] leading-snug">{m.textContent}</p>}
                       <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] opacity-70">
                         <span>{time(m.createdAt)}</span>
                         {mine && m.status === 'sending' && <span aria-label="Sending">…</span>}
@@ -269,6 +270,7 @@ export const ChatView: React.FC = () => {
               </div>
             ) : (
               <form onSubmit={submit} className="flex items-end gap-2">
+                <AttachButton onFile={(f) => chatEngine.sendFile(to, f)} className={`${round} bg-[#F1F5F9]`} />
                 <textarea value={draft} onChange={(e) => write(e.target.value)} rows={1} maxLength={4000} placeholder="Message" aria-label="Message" className="max-h-32 min-h-[48px] min-w-0 flex-1 resize-none rounded-3xl bg-[#F1F5F9] px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-[#0055FF]" />
                 {draft.trim() ? (
                   <button type="submit" aria-label="Send" className={`${round} bg-[#0055FF] text-white`}><Send className="h-5 w-5" /></button>

@@ -18,7 +18,7 @@ function clearVoice(sdp: string | undefined): string {
   if (!sdp) return '';
   return sdp.replace(/a=fmtp:(\d+) ([^\r\n]*)/g, (line, pt: string, params: string) => {
     if (!new RegExp(`a=rtpmap:${pt} opus`, 'i').test(sdp)) return line;
-    const extra = ['useinbandfec=1', 'stereo=0', 'maxaveragebitrate=32000', 'maxplaybackrate=48000', 'minptime=10'].filter((p) => !params.includes(p.split('=')[0]));
+    const extra = ['useinbandfec=1', 'stereo=0', 'maxaveragebitrate=48000', 'maxplaybackrate=48000', 'minptime=10'].filter((p) => !params.includes(p.split('=')[0]));
     return `a=fmtp:${pt} ${[params, ...extra].join(';')}`;
   });
 }

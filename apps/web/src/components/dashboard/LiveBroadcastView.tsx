@@ -8,6 +8,7 @@ import type { LiveMode } from '../../services/liveAudio';
 import { RaisedHands } from './RaisedHands';
 import { VideoRoomView } from '../live/VideoRoomView';
 import { confirmDialog } from '../../services/dialog';
+import { NoiseToggle } from '../NoiseToggle';
 import { LiveSchedulePanel } from './LiveSchedulePanel';
 import { audienceText, LiveAudienceCard, loadAudience, type AudienceSummary } from './LiveAudienceCard';
 
@@ -141,6 +142,7 @@ export const LiveBroadcastView: React.FC<LiveBroadcastViewProps> = ({ audioState
         </button>
         {lockProblem && <p role="alert" className="text-xs text-red-700">{lockProblem}</p>}
         {audienceButton}
+        <NoiseToggle className="justify-center text-slate-700" />
         {!room && <div className="grid grid-cols-4 gap-2">
           <button type="button" aria-pressed={audioState.isMuted} onClick={() => p2pAudio.toggleMute()} className={`${key} ${audioState.isMuted ? 'bg-amber-400' : 'bg-white'}`}>
             {audioState.isMuted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}{audioState.isMuted ? 'Muted' : 'Mic on'}

@@ -8,6 +8,8 @@ import { recordVisit } from '../../services/securityService';
 import { useNetwork } from '../../services/network';
 import { currentPerson, VideoRoom } from '../../services/videoRoom';
 import { getLocalMedia } from '../../services/liveMedia';
+import { NoiseToggle } from '../NoiseToggle';
+import { cleanTrack, levelOf, micConstraints } from '../../services/voiceClean';
 import { VideoRoomView } from '../live/VideoRoomView';
 import { LiveSchedule } from './LiveSchedule';
 import { useBackGuard } from '../../services/backGuard';
@@ -35,6 +37,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   const player = useRef<HTMLVideoElement | null>(null);
   const listener = useRef<Listener | null>(null);
   const micTrack = useRef<MediaStreamTrack | null>(null);
+  const micClean = useRef<(() => void) | null>(null);
   const network = useNetwork();
   const [room, setRoom] = useState<VideoRoom | null>(null);
   const visited = useRef(false);
@@ -143,9 +146,12 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     let off = false;
     visited.current = false;
     setState('connecting');
+    let stopAudio: (() => void) | undefined;
     void (async () => {
       try {
         const [who, media] = await Promise.all([currentPerson(), getLocalMedia(join === 'video')]);
+        stopAudio = media.stopAudio;
+        if (off) { stopAudio?.(); return; }
         if (media.audio) media.audio.enabled = false; // students join muted, and tap to speak
         r = new VideoRoom({
           sessionId: joinedSession,
@@ -171,6 +177,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     return () => {
       off = true;
       r?.leave();
+      stopAudio?.();
       setHandUp(false);
       void getSupabaseClient().client?.rpc('live_hand', { p_up: false });
       setRoom(null);
@@ -182,6 +189,8 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     listener.current?.setMic(null);
     micTrack.current?.stop();
     micTrack.current = null;
+    micClean.current?.();
+    micClean.current = null;
     setMicOn(false);
   };
 
@@ -266,8 +275,12 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
   const toggleMic = async () => {
     if (micOn) return stopMic();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      micTrack.current = stream.getAudioTracks()[0];
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints() });
+      // While this phone plays the teacher, the microphone needs a louder voice to open, so the speaker cannot talk back into the class.
+      const heard = levelOf(player.current?.srcObject as MediaStream | null);
+      const cleaned = cleanTrack(stream.getAudioTracks()[0], heard.read);
+      micClean.current = () => { cleaned.stop(); heard.stop(); };
+      micTrack.current = cleaned.track;
       listener.current?.setMic(micTrack.current);
       setMicOn(true);
     } catch {
@@ -362,6 +375,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
           </div>
         )}
 
+        {join && mayTalk && <NoiseToggle className="justify-center text-slate-700" />}
         {join && !videoClass && (
           <>
             {blocked && <button type="button" className={primary} onClick={() => void player.current?.play().then(() => setBlocked(false))}>Tap to hear the class</button>}
