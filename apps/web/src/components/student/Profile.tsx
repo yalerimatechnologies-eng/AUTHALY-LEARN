@@ -5,6 +5,8 @@ import { BillingHistory } from '../BillingHistory';
 import { errorText, updateName } from '../../services/studentService';
 import { disableFactor, enabledFactorId, startEnrolment, verifyCode } from '../../services/securityService';
 import { BrandFooter } from '../Brand';
+import { AvatarPicker } from '../Avatar';
+import { ChatStylePanel } from '../ChatStylePanel';
 
 const input = 'authaly-input min-h-[48px] w-full rounded-xl px-3 text-base text-[#0A0D14]';
 const primary = 'authaly-btn-3d min-h-[46px] rounded-xl px-5 text-sm font-bold text-white disabled:opacity-50';
@@ -60,11 +62,14 @@ export const Profile: React.FC<{ userId: string; name: string; email: string; on
         }}
       >
         <h2 className="flex items-center gap-2 font-bold"><User className="h-5 w-5 text-[#0055FF]" /> Profile</h2>
+        <AvatarPicker userId={userId} name={name} />
         <p className="text-sm text-slate-600">{email}</p>
         <input className={input} aria-label="Full name" required maxLength={80} value={draft} onChange={(e) => setDraft(e.target.value)} />
         <button className={primary} disabled={busy}>Save name</button>
         {saved && <p role="status" className="text-sm text-emerald-700">{saved}</p>}
       </form>
+
+      <ChatStylePanel />
 
       <Subscription audience="client" showHistory={false} onChanged={() => setBillingTick((t) => t + 1)} />
       <section className="authaly-glass space-y-3 p-5">

@@ -318,7 +318,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
                   <div
                     onClick={() => toggle(m.id)}
                     className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${picked.includes(m.id) ? 'ring-4 ring-[#00C8FF]' : ''} ${
-                      mine ? 'rounded-br-md bg-gradient-to-br from-[#1f6bff] to-[#0048d9] text-white' : 'rounded-bl-md bg-white text-[#0A0D14]'
+                      mine ? 'authaly-bubble-mine rounded-br-md' : 'authaly-bubble-theirs rounded-bl-md'
                     }`}
                   >
                     {m.threadId === ALL_CLIENTS_ID && <Megaphone className="mb-1 h-4 w-4 text-[#0099cc]" aria-label="Sent to everyone" />}

@@ -224,7 +224,7 @@ export const ChatView: React.FC = () => {
                 <React.Fragment key={m.id}>
                   {newDay && <p className="mx-auto my-3 w-fit rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white">{dayLabel(m.createdAt)}</p>}
                   <div className={`mb-1.5 flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
-                    <div onClick={() => toggle(m.id)} className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${picked.includes(m.id) ? 'ring-4 ring-[#00C8FF]' : ''} ${mine ? 'rounded-br-md bg-gradient-to-br from-[#1f6bff] to-[#0048d9] text-white' : 'rounded-bl-md bg-white text-[#0A0D14]'}`}>
+                    <div onClick={() => toggle(m.id)} className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${picked.includes(m.id) ? 'ring-4 ring-[#00C8FF]' : ''} ${mine ? 'authaly-bubble-mine rounded-br-md' : 'authaly-bubble-theirs rounded-bl-md'}`}>
                       {quoted && <div className="mb-1 truncate rounded-lg border-l-2 border-[#00C8FF] bg-black/10 px-2 py-1 text-xs">{preview(quoted)}</div>}
                       {m.messageType === 'file' ? <FileBubble m={m} /> : m.messageType === 'voice' ? <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} seed={m.id} mine={mine} /> : <p className="whitespace-pre-wrap text-[15px] leading-snug">{m.textContent}</p>}
                       <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] opacity-70">

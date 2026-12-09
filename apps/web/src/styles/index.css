@@ -420,3 +420,41 @@ html[data-theme='dark'] input::placeholder, html[data-theme='dark'] textarea::pl
 html[data-theme='dark'] .bc-sheet { background: #0f1830; color: #e6edf7; }
 html[data-theme='dark'] .bc-post { border-color: #243256; }
 html[data-theme='dark'] .bc-bar { background: #10224f; color: #cfe0ff; }
+
+/* ---------- Liquid glass switches: every tick box in the app becomes one. ---------- */
+:root { --glass-tint: 0, 140, 255; }
+input[type='checkbox']:not([data-plain]) {
+  -webkit-appearance: none; appearance: none; position: relative; flex-shrink: 0;
+  width: 52px !important; height: 30px !important; border-radius: 999px; cursor: pointer; margin: 0;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.55), rgba(150, 170, 200, 0.28));
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 2px 6px rgba(10, 30, 70, 0.18), inset 0 -1px 2px rgba(255, 255, 255, 0.7), 0 4px 12px rgba(10, 30, 70, 0.12);
+  -webkit-backdrop-filter: blur(10px) saturate(1.6); backdrop-filter: blur(10px) saturate(1.6);
+  transition: background 0.45s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.45s ease;
+}
+input[type='checkbox']:not([data-plain])::before {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 999px;
+  background: radial-gradient(circle at 30% 25%, #fff 0%, rgba(255, 255, 255, 0.92) 40%, rgba(225, 236, 255, 0.85) 100%);
+  box-shadow: 0 3px 8px rgba(10, 30, 70, 0.35), inset 0 -2px 3px rgba(120, 150, 210, 0.35), inset 0 1px 2px #fff;
+  transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1), width 0.25s ease;
+}
+input[type='checkbox']:not([data-plain]):active::before { width: 30px; }
+input[type='checkbox']:not([data-plain]):checked {
+  background: linear-gradient(160deg, rgba(var(--glass-tint), 0.95), rgba(var(--glass-tint), 0.55));
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 2px 6px rgba(0, 20, 60, 0.25), inset 0 -1px 2px rgba(255, 255, 255, 0.6), 0 4px 16px rgba(var(--glass-tint), 0.45);
+}
+input[type='checkbox']:not([data-plain]):checked::before { transform: translateX(22px); }
+input[type='checkbox']:not([data-plain]):checked:active::before { transform: translateX(16px); }
+input[type='checkbox']:not([data-plain]):focus-visible { outline: 3px solid rgba(var(--glass-tint), 0.5); outline-offset: 2px; }
+input[type='checkbox']:not([data-plain]):disabled { opacity: 0.5; cursor: not-allowed; }
+/* A switch that is on slides over when the page opens, so settings feel alive. */
+@keyframes authaly-switch-in { from { transform: translateX(0); } }
+input[type='checkbox']:not([data-plain]):checked::before { animation: authaly-switch-in 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 0.15s backwards; }
+@media (prefers-reduced-motion: reduce) { input[type='checkbox']:not([data-plain])::before, input[type='checkbox']:not([data-plain]) { transition: none; animation: none !important; } }
+
+/* ---------- Chat look chosen by the person: background and bubbles are separate. ---------- */
+html[data-chat-bg] .authaly-chat-bg { background: var(--chat-bg) !important; }
+.authaly-bubble-mine { background: var(--bubble-mine, linear-gradient(135deg, #1f6bff, #0048d9)); color: var(--bubble-mine-text, #fff); }
+.authaly-bubble-theirs { background: var(--bubble-theirs, #ffffff); color: var(--bubble-theirs-text, #0A0D14); }
+.authaly-glass { border-color: rgba(var(--glass-tint), 0.35); }

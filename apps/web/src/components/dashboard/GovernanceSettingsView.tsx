@@ -1,3 +1,4 @@
+import { ChatStylePanel } from '../ChatStylePanel';
 import React, { useState } from 'react';
 import {
   Sliders,
@@ -48,6 +49,7 @@ export const GovernanceSettingsView: React.FC<GovernanceSettingsViewProps> = ({
 
   return (
     <form onSubmit={handleSave} className="space-y-6">
+      <ChatStylePanel />
       {/* Header bar */}
       <div className="rounded-3xl bg-white p-6 border border-silver-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

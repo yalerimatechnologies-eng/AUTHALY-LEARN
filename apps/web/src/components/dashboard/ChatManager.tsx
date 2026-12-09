@@ -76,12 +76,12 @@ export const ChatManager: React.FC<{ clients: Array<{ id: string; fullName: stri
         <button type="button" aria-label="Close" onClick={onClose}><X className="h-5 w-5" /></button>
       </div>
       <label className="flex items-center gap-2 text-sm font-bold">
-        <input type="checkbox" checked={picked.length === chats.length} onChange={(e) => setPicked(e.target.checked ? chats.map((c) => c.id) : [])} /> Select all
+        <input type="checkbox" data-plain checked={picked.length === chats.length} onChange={(e) => setPicked(e.target.checked ? chats.map((c) => c.id) : [])} /> Select all
       </label>
       <div className="max-h-56 space-y-1 overflow-y-auto">
         {chats.map((c) => (
           <label key={c.id} className="flex items-center gap-2 rounded-lg bg-white/70 px-3 py-2 text-sm">
-            <input type="checkbox" checked={picked.includes(c.id)} onChange={() => toggle(c.id)} /> <span className="truncate">{c.fullName}</span>
+            <input type="checkbox" data-plain checked={picked.includes(c.id)} onChange={() => toggle(c.id)} /> <span className="truncate">{c.fullName}</span>
           </label>
         ))}
       </div>
