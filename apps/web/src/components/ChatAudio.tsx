@@ -2,9 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Pause, Play } from 'lucide-react';
 import { resolveVoice } from '../services/voiceStorage';
 
-const BARS = 36;
+const BARS = 30;
 let playing: HTMLAudioElement | null = null; // only one voice message plays at a time
-const SPEEDS = [1, 2, 3, 4, 5];
+const SPEEDS = [1, 1.25, 1.5, 2, 3, 4, 5];
 let chosenSpeed = (() => { try { const n = Number(localStorage.getItem('authaly.voice.speed')); return SPEEDS.includes(n) ? n : 1; } catch { return 1; } })();
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -81,8 +81,10 @@ export const ChatAudio: React.FC<{ url?: string; seconds?: number; seed?: string
     el.play().catch(() => setProblem('Could not play this message.'));
   };
 
-  const seek = (e: React.MouseEvent<HTMLDivElement>) => {
+  // Tap or drag along the wave to jump to a place; the arrow keys move 5 seconds.
+  const seek = (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation();
+    if (e.type === 'pointermove' && e.buttons !== 1) return;
     const box = e.currentTarget.getBoundingClientRect();
     const target = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) * (length || 0);
     const el = audio.current;
@@ -105,17 +107,17 @@ export const ChatAudio: React.FC<{ url?: string; seconds?: number; seed?: string
   const done = mine ? 'bg-white' : 'bg-[#0055FF]';
 
   return (
-    <div className="flex w-60 max-w-full items-center gap-2" onClick={(e) => e.stopPropagation()}>
+    <div className="lg-voice flex w-56 max-w-full items-center gap-2" onClick={(e) => e.stopPropagation()}>
       <button
         type="button"
         aria-label={on ? 'Pause voice message' : 'Play voice message'}
         onClick={() => void toggle()}
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${mine ? 'bg-white text-[#0055FF]' : 'bg-[#0055FF] text-white'}`}
+        className={`lg-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${mine ? 'bg-white text-[#0055FF]' : 'bg-[#0055FF] text-white'}`}
       >
         {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : on ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
       </button>
       <div className="min-w-0 flex-1">
-        <div role="slider" aria-label="Voice message position" aria-valuemin={0} aria-valuemax={Math.round(length)} aria-valuenow={Math.round(at)} tabIndex={0} onClick={seek} className="flex h-8 cursor-pointer items-center gap-[2px]">
+        <div role="slider" aria-label="Voice message position" aria-valuemin={0} aria-valuemax={Math.round(length)} aria-valuenow={Math.round(at)} tabIndex={0} onPointerDown={seek} onPointerMove={seek} onKeyDown={(e) => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); const el = audio.current; const to = Math.max(0, Math.min(length || 0, (el?.currentTime ?? at) + (e.key === 'ArrowRight' ? 5 : -5))); if (el && el.src) el.currentTime = to; setAt(to); } }} className="flex h-7 cursor-pointer touch-none items-center gap-[2px]">
           {bars.map((h, i) => (
             <span key={i} className={`w-[3px] rounded-full transition-colors ${i / BARS < progress ? done : idle} ${on && Math.abs(i / BARS - progress) < 0.06 ? 'authaly-wave' : ''}`} style={{ height: `${Math.round(h * 100)}%` }} />
           ))}

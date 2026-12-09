@@ -57,6 +57,11 @@ async function fetchFromGithub(): Promise<ReleaseResult> {
   return result;
 }
 
+/** An APK always lives at one address on GitHub, named after its version. */
+export const apkUrlFor = (versionName: string): string => `https://github.com/${RELEASES_REPO}/releases/download/v${versionName}/authaly-${versionName}.apk`;
+/** The saved link must belong to the version it is saved under. Otherwise the version name changes but the old file is served. */
+const linkBelongsTo = (url: string, versionName: string): boolean => url.includes(versionName);
+
 interface ManifestRelease { id: string; versionName: string; versionCode: number; notes: string; minAndroid: number; downloadUrl: string; sha256: string; sizeBytes: number | null; mandatory: boolean; publishedAt: string }
 
 /** The one official list: the owner publishes here, and the website, the app and the Owner Portal all read it. */
@@ -69,10 +74,12 @@ async function fetchFromManifest(): Promise<ReleaseResult | null> {
     const d = data as { release: ManifestRelease | null; policy: UpdatePolicy | null };
     if (!d.release) return { kind: 'none' };
     const r = d.release;
+    const linkOk = linkBelongsTo(r.downloadUrl, r.versionName);
+    const apkLink = linkOk ? r.downloadUrl : apkUrlFor(r.versionName);
     return { kind: 'ok', policy: d.policy ?? undefined, release: {
       source: 'manifest', id: r.id, tag: `v${r.versionName}`, name: `Authaly ${r.versionName}`, publishedAt: r.publishedAt ?? '', pageUrl: '',
-      notes: r.notes, sha256: r.sha256, minAndroid: r.minAndroid, mandatory: r.mandatory,
-      apk: { url: r.downloadUrl, size: r.sizeBytes ?? 0, downloads: null, name: r.downloadUrl.split('/').pop() ?? 'authaly.apk' } } };
+      notes: r.notes, sha256: linkOk ? r.sha256 : '', minAndroid: r.minAndroid, mandatory: r.mandatory,
+      apk: { url: apkLink, size: linkOk ? r.sizeBytes ?? 0 : 0, downloads: null, name: apkLink.split('/').pop() ?? 'authaly.apk' } } };
   } catch { return null; }
 }
 

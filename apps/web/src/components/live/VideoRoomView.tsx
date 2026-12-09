@@ -59,7 +59,7 @@ export const VideoRoomView: React.FC<{ room: VideoRoom; onLeave: () => void; lea
     if (!room.hasCameraTrack() && !track) { void noticeDialog({ title: 'Camera is off', message: 'Allow the camera for this app in your phone or browser settings, then tap Camera again.', tone: 'warning' }); return; }
     await room.setCamera(true, track);
   };
-  const btn = (on: boolean, warn = false) => `flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-[11px] font-bold ${warn ? 'bg-red-600 text-white' : on ? 'bg-[#0055FF] text-white' : 'bg-white text-slate-800'}`;
+  const btn = (on: boolean, warn = false) => `lg-btn flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-[11px] font-bold ${warn ? 'bg-red-600 text-white' : on ? 'bg-[#0055FF] text-white' : 'bg-white text-slate-800'}`;
 
   return (
     <div className="space-y-3" data-testid="room">

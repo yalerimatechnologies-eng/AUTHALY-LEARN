@@ -222,7 +222,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
     if (day === new Date(Date.now() - 86400000).toDateString()) return 'Yesterday';
     return new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
   };
-  const round = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-full disabled:opacity-40';
+  const round = 'lg-btn flex h-12 w-12 shrink-0 items-center justify-center rounded-full disabled:opacity-40';
   const status = adminRecording ? 'recording audio…' : adminTyping ? 'typing…' : '';
 
   return (
@@ -273,6 +273,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
           <div className="flex items-center gap-1 border-b border-[#E2E8F0] bg-white px-2 py-2">
             <button type="button" aria-label="Cancel selection" className="p-2" onClick={() => setPicked([])}><X className="h-5 w-5" /></button>
             <span className="flex-1 text-sm font-bold">{picked.length} selected</span>
+            <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold text-[#0055FF]" onClick={() => setPicked(picked.length === thread.length ? [] : thread.map((m) => m.id))}>{picked.length === thread.length ? 'Clear' : 'Select all'}</button>
             {picked.length === 1 && pickedMessages[0]?.status === 'sent' && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold" onClick={() => { setReplyTo(pickedMessages[0]); setPicked([]); }}>Reply</button>}
             {pickedMessages.some((m) => m.textContent) && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold" onClick={() => void copyPicked()}>{copied ? 'Copied' : 'Copy'}</button>}
             {pickedMessages.every((m) => m.senderRole === 'client') && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold text-red-600" onClick={deletePicked}>Delete</button>}
@@ -386,9 +387,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
           ) : preview ? (
             <div className="flex items-center gap-2">
               <button type="button" aria-label="Delete recording" className={`${round} text-red-600`} onClick={() => setPreview(null)}><Trash2 className="h-5 w-5" /></button>
-              <audio controls src={preview.url} className="h-11 min-w-0 flex-1">
-                <track kind="captions" />
-              </audio>
+              <div className="min-w-0 flex-1"><ChatAudio url={preview.url} seconds={preview.note.durationSeconds} seed="preview" /></div>
               <button type="button" aria-label="Send voice message" className={`${round} bg-[#0055FF] text-white`} onClick={() => void sendPreview()}><Send className="h-5 w-5" /></button>
             </div>
           ) : (
