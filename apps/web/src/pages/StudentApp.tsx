@@ -16,6 +16,7 @@ import {
   Radio, Send, Trash2, UserCircle, Wifi, WifiOff, X,
 } from 'lucide-react';
 import { Profile } from '../components/student/Profile';
+import { UserAvatar } from '../components/Avatar';
 import { AttachButton, FileBubble, messageLabel } from '../components/ChatAttach';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { MaintenanceBanner } from '../components/MaintenanceBanner';
@@ -222,7 +223,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
     if (day === new Date(Date.now() - 86400000).toDateString()) return 'Yesterday';
     return new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
   };
-  const round = 'lg-btn flex h-12 w-12 shrink-0 items-center justify-center rounded-full disabled:opacity-40';
+  const round = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-full disabled:opacity-40';
   const status = adminRecording ? 'recording audio…' : adminTyping ? 'typing…' : '';
 
   return (
@@ -273,7 +274,6 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
           <div className="flex items-center gap-1 border-b border-[#E2E8F0] bg-white px-2 py-2">
             <button type="button" aria-label="Cancel selection" className="p-2" onClick={() => setPicked([])}><X className="h-5 w-5" /></button>
             <span className="flex-1 text-sm font-bold">{picked.length} selected</span>
-            <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold text-[#0055FF]" onClick={() => setPicked(picked.length === thread.length ? [] : thread.map((m) => m.id))}>{picked.length === thread.length ? 'Clear' : 'Select all'}</button>
             {picked.length === 1 && pickedMessages[0]?.status === 'sent' && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold" onClick={() => { setReplyTo(pickedMessages[0]); setPicked([]); }}>Reply</button>}
             {pickedMessages.some((m) => m.textContent) && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold" onClick={() => void copyPicked()}>{copied ? 'Copied' : 'Copy'}</button>}
             {pickedMessages.every((m) => m.senderRole === 'client') && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold text-red-600" onClick={deletePicked}>Delete</button>}
@@ -281,7 +281,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
         ) : (
           <div className="flex items-center gap-2 border-b border-[#E2E8F0] bg-white px-2 py-2">
             <button type="button" aria-label="Back" className="p-2" onClick={() => setTab('home')}><ArrowLeft className="h-5 w-5" /></button>
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#0055FF] to-[#06122b] font-bold text-white">T</span>
+            <UserAvatar id="admin-governance-node" name="Teacher" size={40} />
             <div className="min-w-0">
               <h1 className="text-sm font-bold">Teacher</h1>
               {status && <p role="status" className="text-xs text-[#0055FF]">{status}</p>}
@@ -316,6 +316,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
                   <p className="mx-auto my-3 w-fit rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white">{dayLabel(m.createdAt)}</p>
                 )}
                 <div className={`mb-1.5 flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                  {!mine && <div className="mb-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-white/85"><UserAvatar id={m.senderId} name="Teacher" size={22} />Teacher</div>}
                   <div
                     onClick={() => toggle(m.id)}
                     className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${picked.includes(m.id) ? 'ring-4 ring-[#00C8FF]' : ''} ${
@@ -387,7 +388,9 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
           ) : preview ? (
             <div className="flex items-center gap-2">
               <button type="button" aria-label="Delete recording" className={`${round} text-red-600`} onClick={() => setPreview(null)}><Trash2 className="h-5 w-5" /></button>
-              <div className="min-w-0 flex-1"><ChatAudio url={preview.url} seconds={preview.note.durationSeconds} seed="preview" /></div>
+              <audio controls src={preview.url} className="h-11 min-w-0 flex-1">
+                <track kind="captions" />
+              </audio>
               <button type="button" aria-label="Send voice message" className={`${round} bg-[#0055FF] text-white`} onClick={() => void sendPreview()}><Send className="h-5 w-5" /></button>
             </div>
           ) : (

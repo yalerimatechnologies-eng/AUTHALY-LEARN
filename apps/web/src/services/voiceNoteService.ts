@@ -1,6 +1,6 @@
 import { networkLevel } from './network';
 import { enterQuiet, leaveQuiet } from './quiet';
-import { createGate, micConstraints, type Gate } from './voiceClean';
+import { micConstraints } from './voiceClean';
 
 export interface RecordedVoiceNote {
   blob: Blob;
@@ -43,7 +43,6 @@ class VoiceNoteRecorderService {
   private rawStream: MediaStream | null = null;
   private quiet = false;
   private audioContext: AudioContext | null = null;
-  private gate: Gate | null = null;
   private segmentStart = 0;
   private accumulatedMs = 0;
   private state: RecorderState = 'idle';
@@ -64,7 +63,7 @@ class VoiceNoteRecorderService {
     }
 
     this.rawStream = await navigator.mediaDevices.getUserMedia({
-      audio: micConstraints(),
+      audio: micConstraints(true),
       video: false,
     });
 
@@ -73,23 +72,23 @@ class VoiceNoteRecorderService {
       // Voice clean-up chain; falls back to the raw stream if the browser refuses it.
       const ctx = new AudioContext({ sampleRate: 48000 });
       const source = ctx.createMediaStreamSource(this.rawStream);
+      // Clean, natural voice: remove rumble, level it gently, never clip. No gate, so no word is ever cut at its start.
       const highPass = ctx.createBiquadFilter();
       highPass.type = 'highpass';
-      highPass.frequency.value = 85;
-      const presence = ctx.createBiquadFilter();
-      presence.type = 'peaking';
-      presence.frequency.value = 3200;
-      presence.gain.value = 4;
-      const compressor = ctx.createDynamicsCompressor();
+      highPass.frequency.value = 80;
+      highPass.Q.value = 0.707;
+      const leveller = ctx.createDynamicsCompressor();
+      leveller.threshold.value = -26; leveller.knee.value = 24; leveller.ratio.value = 3; leveller.attack.value = 0.008; leveller.release.value = 0.22;
+      const makeup = ctx.createGain();
+      makeup.gain.value = 1.9;
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.1;
       const destination = ctx.createMediaStreamDestination();
-      // Same noise gate as the live class, so a fan or a nearby phone is not recorded.
-      const gate = createGate(ctx);
-      this.gate = gate;
       source.connect(highPass);
-      highPass.connect(presence);
-      presence.connect(compressor);
-      compressor.connect(gate.input);
-      gate.output.connect(destination);
+      highPass.connect(leveller);
+      leveller.connect(makeup);
+      makeup.connect(limiter);
+      limiter.connect(destination);
       this.audioContext = ctx;
       recordStream = destination.stream;
     } catch {
@@ -100,7 +99,7 @@ class VoiceNoteRecorderService {
     this.chunks = [];
     this.mediaRecorder = new MediaRecorder(recordStream, {
       ...(mimeType ? { mimeType } : {}),
-      audioBitsPerSecond: networkLevel() === 'slow' ? 24000 : 64000,
+      audioBitsPerSecond: networkLevel() === 'slow' ? 32000 : 96000,
     });
     this.mediaRecorder.ondataavailable = (event: BlobEvent) => {
       if (event.data && event.data.size > 0) this.chunks.push(event.data);
@@ -165,8 +164,6 @@ class VoiceNoteRecorderService {
       this.rawStream.getTracks().forEach((t) => t.stop());
       this.rawStream = null;
     }
-    this.gate?.stop();
-    this.gate = null;
     if (this.audioContext) {
       void this.audioContext.close();
       this.audioContext = null;

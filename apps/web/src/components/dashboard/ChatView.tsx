@@ -13,9 +13,9 @@ import ClientProfilePanel from './ClientProfilePanel';
 import { ChatManager } from './ChatManager';
 import { RowsSkeleton } from './SkeletonLoader';
 import { ChatAudio } from '../ChatAudio';
+import { UserAvatar } from '../Avatar';
 import { AttachButton, FileBubble, messageLabel } from '../ChatAttach';
 
-const initials = (name: string) => name.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase();
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const preview = messageLabel;
@@ -25,7 +25,7 @@ function dayLabel(iso: string): string {
   if (day === new Date(Date.now() - 86400000).toDateString()) return 'Yesterday';
   return new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
 }
-const round = 'lg-btn flex h-12 w-12 shrink-0 items-center justify-center rounded-full disabled:opacity-40';
+const round = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-full disabled:opacity-40';
 
 export const ChatView: React.FC = () => {
   const [clients, setClients] = useState<ClientProfile[] | null>(null);
@@ -180,7 +180,7 @@ export const ChatView: React.FC = () => {
               return (
                 <button key={c.id} type="button" onClick={() => choose(c.id)} className={`flex w-full items-center gap-3 px-3 py-3 text-left ${c.id === to ? 'bg-blue-50' : 'hover:bg-[#F8FAFC]'}`}>
                   <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0055FF] to-[#06122b] text-xs font-bold text-white">
-                    {c.id === ALL_CLIENTS_ID ? <Users className="h-5 w-5" /> : initials(c.fullName)}
+                    {c.id === ALL_CLIENTS_ID ? <Users className="h-5 w-5" /> : <UserAvatar id={c.id} name={c.fullName} size={44} />}
                     {c.isOnline && <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" />}
                   </span>
                   <span className="min-w-0 flex-1">
@@ -199,7 +199,6 @@ export const ChatView: React.FC = () => {
             <header className="flex items-center gap-1 border-b border-[#E2E8F0] px-2 py-2">
               <button type="button" aria-label="Cancel selection" className="p-2" onClick={() => setPicked([])}><X className="h-5 w-5" /></button>
               <span className="flex-1 text-sm font-bold">{picked.length} selected</span>
-            <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold text-[#0055FF]" onClick={() => setPicked(picked.length === conversation.length ? [] : conversation.map((m) => m.id))}>{picked.length === conversation.length ? 'Clear' : 'Select all'}</button>
               {picked.length === 1 && pickedMessages[0]?.status === 'sent' && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold" onClick={() => { setReplyTo(pickedMessages[0]); setPicked([]); }}>Reply</button>}
               {pickedMessages.some((m) => m.textContent) && <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold" onClick={() => void copyPicked()}>{copied ? 'Copied' : 'Copy'}</button>}
               <button type="button" className="rounded-full px-3 py-2 text-sm font-semibold text-red-600" onClick={deletePicked}>Delete</button>
@@ -225,6 +224,7 @@ export const ChatView: React.FC = () => {
                 <React.Fragment key={m.id}>
                   {newDay && <p className="mx-auto my-3 w-fit rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold text-white">{dayLabel(m.createdAt)}</p>}
                   <div className={`mb-1.5 flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+                    {!mine && <div className="mb-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-white/85"><UserAvatar id={m.senderId} name={m.senderName} size={22} />{m.senderName}</div>}
                     <div onClick={() => toggle(m.id)} className={`max-w-[82%] break-words rounded-[20px] px-3.5 py-2 shadow-md ${picked.includes(m.id) ? 'ring-4 ring-[#00C8FF]' : ''} ${mine ? 'authaly-bubble-mine rounded-br-md' : 'authaly-bubble-theirs rounded-bl-md'}`}>
                       {quoted && <div className="mb-1 truncate rounded-lg border-l-2 border-[#00C8FF] bg-black/10 px-2 py-1 text-xs">{preview(quoted)}</div>}
                       {m.messageType === 'file' ? <FileBubble m={m} /> : m.messageType === 'voice' ? <ChatAudio url={m.audioUrl} seconds={m.durationSeconds} seed={m.id} mine={mine} /> : <p className="whitespace-pre-wrap text-[15px] leading-snug">{m.textContent}</p>}
@@ -266,7 +266,7 @@ export const ChatView: React.FC = () => {
             ) : take && take.to === to ? (
               <div className="flex items-center gap-2">
                 <button type="button" aria-label="Delete recording" className={`${round} text-red-600`} onClick={() => setTake(null)}><Trash2 className="h-5 w-5" /></button>
-                <div className="min-w-0 flex-1"><ChatAudio url={take.url} seconds={take.note.durationSeconds} seed="preview" /></div>
+                <audio controls src={take.url} className="h-11 min-w-0 flex-1"><track kind="captions" /></audio>
                 <button type="button" aria-label="Send voice message" className={`${round} bg-[#0055FF] text-white`} onClick={sendTake}><Send className="h-5 w-5" /></button>
               </div>
             ) : (

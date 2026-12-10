@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BellRing, BookOpen, CheckCircle2, Download, Globe, Layers, Mic, RefreshCw, ShieldCheck, Smartphone, Sparkles, Video } from 'lucide-react';
+import { BellRing, BookOpen, CheckCircle2, Download, ExternalLink, Globe, Layers, Mic, RefreshCw, ShieldCheck, Smartphone, Sparkles, Video } from 'lucide-react';
 import { APP_VERSION } from '../appVersion';
 import { fetchLatestRelease, isCompatible, isNewer, logReleaseEvent, type ReleaseResult } from '../services/releaseService';
 import { LogoLoader } from '../components/LogoLoader';
@@ -88,7 +88,7 @@ export const DownloadPage: React.FC = () => {
           </div>
           {!compatible && result?.kind === 'ok' && <p role="alert" className="text-sm font-semibold text-amber-300">This version needs Android {result.release.minAndroid} or newer (API level). Your phone may be too old.</p>}
           {checked && <p role="status" className="flex items-center justify-center gap-2 text-sm font-semibold text-cyan-200 lg:justify-start"><CheckCircle2 className="h-4 w-4" /> {checked}</p>}
-          <p className="text-xs text-slate-400">The Android file is published by Yalerima Technologies. You may need to allow installs from your browser the first time.</p>
+          <p className="text-xs text-slate-400">The Android file is published on GitHub by Yalerima Technologies. You may need to allow installs from your browser the first time.</p>
         </section>
 
         <section className="dl-rise dl-late flex justify-center" aria-hidden="true">
@@ -116,14 +116,14 @@ export const DownloadPage: React.FC = () => {
 
       <section className="relative z-10 mx-auto max-w-6xl px-5" aria-label="Latest release">
         <div className="dl-flat flex flex-col gap-2 px-4 py-3 text-sm sm:flex-row sm:items-center sm:gap-6">
-          <span className="flex items-center gap-2 font-extrabold tracking-wide text-emerald-300"><span className="dl-live-dot" /> {result?.kind === 'ok' && result.release.source === 'manifest' ? 'LIVE FROM AUTHALY RELEASES' : 'LIVE FROM AUTHALY RELEASES'}</span>
+          <span className="flex items-center gap-2 font-extrabold tracking-wide text-emerald-300"><span className="dl-live-dot" /> {result?.kind === 'ok' && result.release.source === 'manifest' ? 'LIVE FROM AUTHALY RELEASES' : 'LIVE FROM GITHUB'}</span>
           {result === null && <span className="dl-skel h-4 w-56" role="status" aria-label="Loading release" />}
           {result?.kind === 'ok' && (
             <>
               <span className="font-bold text-white">Latest release {result.release.tag}</span>
               {result.release.publishedAt && <span className="text-slate-300">Published {new Date(result.release.publishedAt).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}</span>}
               {result.release.apk ? <span className="text-slate-300">{result.release.apk.size > 0 ? size(result.release.apk.size) : ''}{result.release.apk.downloads !== null ? ` · ${result.release.apk.downloads} downloads` : ''}</span> : <span className="text-amber-300">No Android file attached yet</span>}
-              
+              {result.release.pageUrl && <a href={result.release.pageUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 font-bold text-cyan-300 sm:ml-auto">Release notes <ExternalLink className="h-3.5 w-3.5" /></a>}
             </>
           )}
           {result?.kind === 'none' && <span className="text-slate-300">No release has been published yet. This page will show it as soon as one is.</span>}

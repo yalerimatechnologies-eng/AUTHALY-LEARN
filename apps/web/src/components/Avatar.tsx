@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
+import { setKnownAvatar, useAvatarOf } from '../services/avatarCache';
 import { PRESETS, isPicture, loadAvatar, pictureFrom, presetOf, saveAvatar } from '../services/avatar';
 
 export const AvatarImage: React.FC<{ value: string | null; name: string; size?: number }> = ({ value, name, size = 72 }) => {
@@ -11,6 +12,9 @@ export const AvatarImage: React.FC<{ value: string | null; name: string; size?: 
   return <span role="img" aria-label={name} style={{ ...style, background: 'linear-gradient(135deg, rgb(var(--glass-tint)), #0a2a63)' }} className={`${ring} font-bold text-white`}>{name.trim().slice(0, 1).toUpperCase() || '?'}</span>;
 };
 
+/** Anyone's picture, looked up by their id. Shows initials until it arrives or if they have none. */
+export const UserAvatar: React.FC<{ id: string; name: string; size?: number }> = ({ id, name, size = 36 }) => <AvatarImage value={useAvatarOf(id)} name={name} size={size} />;
+
 export const AvatarPicker: React.FC<{ userId: string; name: string }> = ({ userId, name }) => {
   const [value, setValue] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -19,7 +23,7 @@ export const AvatarPicker: React.FC<{ userId: string; name: string }> = ({ userI
   useEffect(() => { void loadAvatar(userId).then(setValue).catch(() => undefined); }, [userId]);
   const choose = async (next: string | null) => {
     setBusy(true); setMsg(null);
-    try { await saveAvatar(userId, next); setValue(next); setMsg({ ok: true, text: 'Picture saved.' }); }
+    try { await saveAvatar(userId, next); setValue(next); setKnownAvatar(userId, next); setMsg({ ok: true, text: 'Picture saved.' }); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Could not save the picture.' }); }
     finally { setBusy(false); }
   };

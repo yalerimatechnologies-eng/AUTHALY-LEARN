@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Hand, Mic, MicOff, X } from 'lucide-react';
 import { getSupabaseClient } from '../../services/authService';
+import { listenHands, signalSpeak } from '../../services/handSignal';
 
 interface Raised { user_id: string; name: string; allowed: boolean }
 
@@ -34,12 +35,15 @@ export const RaisedHands: React.FC = () => {
   useEffect(() => {
     void load();
     const timer = window.setInterval(() => void load(), 1500);
-    return () => window.clearInterval(timer);
+    // A student raising a hand shows up at once.
+    const stop = listenHands({ hand: () => void load() });
+    return () => { window.clearInterval(timer); stop(); };
   }, [load]);
 
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = await getSupabaseClient().client?.rpc(name, args);
     if (result?.error) setProblem('That did not work. Try again.');
+    else if (typeof args.p_user === 'string') signalSpeak(args.p_user);
     await load();
   };
   const decide = (h: Raised, accept: boolean) => {

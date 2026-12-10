@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Hand, Lock, LogOut, Mic, MicOff, Phone, PhoneOff, Radio, Video, Volume2, VolumeX } from 'lucide-react';
 import { startRing, stopRing } from '../../services/ringtone';
+import { listenHands, signalHand } from '../../services/handSignal';
 import { joinLive, liveStatus, type ListenState, type Listener, type LiveInfo } from '../../services/liveAudio';
 import { getSupabaseClient } from '../../services/authService';
 import { recordVisit } from '../../services/securityService';
@@ -124,15 +125,18 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     if (!join || !videoClass) return undefined;
     const check = () => void liveStatus().then(setInfo, () => undefined);
     const timer = window.setInterval(check, 2500);
+    // When the teacher answers a raised hand, look straight away.
+    const unhand = listenHands({ speak: (id) => { if (id === userId) check(); } });
     const wake = () => { if (document.visibilityState === 'visible') check(); };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', check);
     return () => {
       window.clearInterval(timer);
+      unhand();
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', check);
     };
-  }, [join, videoClass]);
+  }, [join, videoClass, userId]);
 
   // Remember which class was joined; follow the teacher only if a different class really starts.
   useEffect(() => {
@@ -199,7 +203,7 @@ export const LiveRoom: React.FC<{ visible: boolean; userId: string; onLive: (liv
     if (!client) return;
     const { data, error } = await client.rpc('live_hand', { p_up: up });
     if (error) setDetail('Could not update your hand. Try again.');
-    else setHandUp(Boolean(data));
+    else { setHandUp(Boolean(data)); if (up !== null) signalHand(); }
   };
 
   // The teacher can lower a hand, so keep asking while it is up.

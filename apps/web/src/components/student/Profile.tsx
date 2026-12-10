@@ -7,7 +7,6 @@ import { disableFactor, enabledFactorId, startEnrolment, verifyCode } from '../.
 import { BrandFooter } from '../Brand';
 import { AvatarPicker } from '../Avatar';
 import { ChatStylePanel } from '../ChatStylePanel';
-import { GlassSetting } from '../GlassToggle';
 
 const input = 'authaly-input min-h-[48px] w-full rounded-xl px-3 text-base text-[#0A0D14]';
 const primary = 'authaly-btn-3d min-h-[46px] rounded-xl px-5 text-sm font-bold text-white disabled:opacity-50';
@@ -69,8 +68,6 @@ export const Profile: React.FC<{ userId: string; name: string; email: string; on
         <button className={primary} disabled={busy}>Save name</button>
         {saved && <p role="status" className="text-sm text-emerald-700">{saved}</p>}
       </form>
-
-      <GlassSetting />
 
       <ChatStylePanel />
 

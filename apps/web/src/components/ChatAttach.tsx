@@ -1,6 +1,6 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, FileText, Loader2, Paperclip, X } from 'lucide-react';
-import { ACCEPT, isImage, sizeText } from '../services/chatFiles';
+import { ACCEPT, fileProblem, isImage, sizeText } from '../services/chatFiles';
 import type { ChatMessage } from '../services/chatService';
 
 /** The paperclip. On a phone the picker offers the camera, the gallery and files. */
@@ -8,13 +8,25 @@ export const AttachButton: React.FC<{ onFile: (file: File) => Promise<string | n
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const pick = async (list: FileList | null) => {
+  const [chosen, setChosen] = useState<{ file: File; url: string } | null>(null);
+  useEffect(() => () => { if (chosen) URL.revokeObjectURL(chosen.url); }, [chosen]);
+  // Choosing a file never sends it. The person sees what it is and confirms first.
+  const pick = (list: FileList | null) => {
     const file = list?.[0];
     if (input.current) input.current.value = '';
     if (!file) return;
-    setBusy(true); setProblem('');
+    const early = fileProblem(file);
+    if (early) { setProblem(early); return; }
+    setProblem('');
+    setChosen({ file, url: URL.createObjectURL(file) });
+  };
+  const confirm = async () => {
+    if (!chosen) return;
+    const { file } = chosen;
+    setBusy(true);
     const result = await onFile(file).catch(() => 'The file could not be sent.');
     setBusy(false);
+    setChosen(null);
     if (result) setProblem(result);
   };
   return (
@@ -22,9 +34,23 @@ export const AttachButton: React.FC<{ onFile: (file: File) => Promise<string | n
       <button type="button" aria-label="Attach a photo or file" disabled={disabled || busy} onClick={() => input.current?.click()} className={className}>
         {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Paperclip className="h-5 w-5" />}
       </button>
-      <input ref={input} type="file" accept={ACCEPT} aria-label="Photo or file" className="sr-only" tabIndex={-1} onChange={(e) => void pick(e.target.files)} />
+      <input ref={input} type="file" accept={ACCEPT} aria-label="Photo or file" className="sr-only" tabIndex={-1} onChange={(e) => pick(e.target.files)} />
+      {chosen && (
+        <div role="dialog" aria-label="Send this file?" className="fixed inset-0 z-[90] flex items-end justify-center bg-black/60 p-3 sm:items-center">
+          <div className="w-full max-w-sm space-y-3 rounded-3xl bg-white p-4 text-[#0A0D14] shadow-2xl">
+            <p className="text-sm font-extrabold">Send this {isImage(chosen.file.type) ? 'photo' : 'file'}?</p>
+            {isImage(chosen.file.type)
+              ? <img src={chosen.url} alt="Preview" className="max-h-64 w-full rounded-2xl object-contain" />
+              : <div className="flex items-center gap-3 rounded-2xl bg-slate-100 p-3"><FileText className="h-8 w-8 shrink-0" /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{chosen.file.name}</span><span className="block text-xs text-slate-500">{sizeText(chosen.file.size)}</span></span></div>}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" disabled={busy} onClick={() => setChosen(null)} className="min-h-[48px] rounded-xl border border-slate-200 text-sm font-bold">Cancel</button>
+              <button type="button" disabled={busy} onClick={() => void confirm()} className="min-h-[48px] rounded-xl bg-[#0055FF] text-sm font-bold text-white">Send</button>
+            </div>
+          </div>
+        </div>
+      )}
       {problem && (
-        <div role="alert" className="fixed inset-x-3 bottom-24 z-50 flex items-start gap-2 rounded-xl bg-red-600 p-3 text-sm text-white shadow-lg">
+        <div role="alert" className="fixed inset-x-3 bottom-24 z-[95] flex items-start gap-2 rounded-xl bg-red-600 p-3 text-sm text-white shadow-lg">
           <span className="flex-1">{problem}</span>
           <button type="button" aria-label="Close" onClick={() => setProblem('')}><X className="h-4 w-4" /></button>
         </div>

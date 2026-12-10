@@ -25,8 +25,11 @@ export function onNcMode(fn: () => void): () => void {
 }
 
 /** Microphone settings. The extra keys are used by Chrome and Android WebView and ignored elsewhere. */
-export function micConstraints(): MediaTrackConstraints {
+export function micConstraints(forRecording = false): MediaTrackConstraints {
   const on = getNcMode() !== 'off';
+  // A recording has nothing playing back into the microphone, so echo cancelling is only a source of artefacts.
+  // The phone's own gain control stays off too: it pumps the volume, and the recorder levels the voice itself.
+  if (forRecording) return { echoCancellation: false, noiseSuppression: on, autoGainControl: false, channelCount: 1, sampleRate: { ideal: 48000 }, sampleSize: { ideal: 16 }, ...({ voiceIsolation: on } as MediaTrackConstraints) };
   return {
     echoCancellation: on, noiseSuppression: on, autoGainControl: true, channelCount: 1,
     sampleRate: { ideal: 48000 }, sampleSize: { ideal: 16 },
