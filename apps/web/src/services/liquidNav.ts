@@ -19,7 +19,7 @@ function place(nav: HTMLElement): void {
   blob.removeAttribute('hidden');
   blob.style.width = `${a.width}px`;
   blob.style.height = `${a.height}px`;
-  blob.style.setProperty('--x', `${a.left - n.left}px`);
+  blob.style.setProperty('--x', `${a.left - n.left + nav.scrollLeft}px`);
   blob.style.setProperty('--y', `${a.top - n.top}px`);
 }
 
