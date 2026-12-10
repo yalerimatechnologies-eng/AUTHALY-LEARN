@@ -39,6 +39,7 @@ function isAdminPath(path: string): boolean {
 }
 
 const TeacherPortal = React.lazy(() => import('./pages/TeacherPortal').then((m) => ({ default: m.TeacherPortal })));
+const ReleaseNotesPage = React.lazy(() => import('./pages/ReleaseNotesPage').then((m) => ({ default: m.ReleaseNotesPage })));
 const DownloadPage = React.lazy(() => import('./pages/DownloadPage').then((m) => ({ default: m.DownloadPage })));
 const OwnerPortal = React.lazy(() => import('./pages/OwnerPortal').then((m) => ({ default: m.OwnerPortal })));
 
@@ -164,6 +165,13 @@ const Routes: React.FC = () => {
     return (
       <Suspense fallback={waiting}>
         <TeacherPortal />
+      </Suspense>
+    );
+  }
+  if (path === '/release-notes' || path === '/release-notes/') {
+    return (
+      <Suspense fallback={waiting}>
+        <ReleaseNotesPage />
       </Suspense>
     );
   }

@@ -41,8 +41,8 @@ async function fetchFromGithub(): Promise<ReleaseResult> {
   try {
     const r = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(12000) });
     if (r.status === 404) result = { kind: 'none' };
-    else if (r.status === 403 || r.status === 429) result = { kind: 'error', reason: 'GitHub is limiting requests right now. Try again in a few minutes.' };
-    else if (!r.ok) result = { kind: 'error', reason: `GitHub answered with error ${r.status}.` };
+    else if (r.status === 403 || r.status === 429) result = { kind: 'error', reason: 'The download service is busy right now. Try again in a few minutes.' };
+    else if (!r.ok) result = { kind: 'error', reason: `The download service answered with error ${r.status}. Try again in a moment.` };
     else {
       const j = (await r.json()) as { tag_name?: string; name?: string; published_at?: string; html_url?: string; assets?: Array<{ name: string; size: number; download_count: number; browser_download_url: string }> };
       const asset = (j.assets ?? []).find((a) => /\.apk$/i.test(a.name));
@@ -52,7 +52,7 @@ async function fetchFromGithub(): Promise<ReleaseResult> {
         : { kind: 'none' };
     }
   } catch {
-    result = { kind: 'error', reason: 'Could not reach GitHub. Check your internet and try again.' };
+    result = { kind: 'error', reason: 'Could not reach the download service. Check your internet and try again.' };
   }
   return result;
 }

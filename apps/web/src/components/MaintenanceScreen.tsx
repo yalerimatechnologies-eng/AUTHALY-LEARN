@@ -47,7 +47,7 @@ export const MaintenanceScreen: React.FC<{ m: Maintenance; onRetry: () => void; 
 // This blocks the app screens. It is not a lock on the database.
 export const MaintenanceGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
-  const open = path === OWNER_PATH || path.startsWith(`${OWNER_PATH}/`) || path === '/download' || path === '/download/';
+  const open = path === OWNER_PATH || path.startsWith(`${OWNER_PATH}/`) || path === '/download' || path === '/download/' || path === '/release-notes' || path === '/release-notes/';
   const [m, setM] = useState<Maintenance | null>(null);
   const [busy, setBusy] = useState(false);
 
