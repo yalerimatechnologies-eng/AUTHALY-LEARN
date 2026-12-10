@@ -1,6 +1,10 @@
 // What changed in each version, in plain words. This is the page's own content. Add a new entry at the top for each release.
 export interface Note { version: string; title: string; items: string[] }
 export const RELEASE_NOTES: Note[] = [
+  { version: '3.2.5', title: 'Big glass design', items: [
+    'A bigger, softer frosted-glass look: rounded cards, larger buttons, easier-to-tap fields and rounder chat bubbles.',
+    'Design updates can now reach the app without a new download.',
+  ] },
   { version: '3.2.4', title: 'Release notes page', items: [
     'A new "What\'s new" page on our website lists what changed in every version.',
     'The download page always offers the newest build.',
