@@ -208,3 +208,17 @@ button[role='switch'].h-8.w-14[aria-checked='true'] > span { left: 26px !importa
 button[role='switch'].h-8.w-14:active > span { width: 32px !important; }
 button[role='switch'].h-8.w-14[aria-checked='true']:active > span { left: 20px !important; }
 button[role='switch'].h-8.w-14:focus-visible { outline: 3px solid rgba(0,140,255,.5); outline-offset: 2px; }
+
+/* LIQUID-LOGIN (3.2.7): the main buttons keep their blue; the app uses the full screen on computers and tablets */
+html button.authaly-btn-3d, html:not([data-theme='dark']) button.authaly-btn-3d {
+  background-color: #0055ff;
+  background-image: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,0) 52%), linear-gradient(180deg, #2a72ff, #0048d9);
+  color: #fff;
+}
+html button.bg-electric-blue { background-color: #0055ff; color: #fff; }
+button.authaly-btn-3d:disabled { opacity: .6; }
+@media (min-width: 1024px) {
+  main.max-w-2xl:not([class*='fixed']) { max-width: min(1080px, 94vw); }
+  nav.authaly-glass-bar.fixed:not(.lg\:hidden) { left: 50%; right: auto; width: min(640px, 94vw); transform: translateX(-50%); bottom: 12px; border-radius: 28px; border: 1px solid rgba(255,255,255,.8); }
+}
+@media (min-width: 768px) { .authaly-client-card { max-width: 30rem; } }
