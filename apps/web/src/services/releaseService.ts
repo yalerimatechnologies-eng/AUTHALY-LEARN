@@ -41,8 +41,8 @@ async function fetchFromGithub(): Promise<ReleaseResult> {
   try {
     const r = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(12000) });
     if (r.status === 404) result = { kind: 'none' };
-    else if (r.status === 403 || r.status === 429) result = { kind: 'error', reason: 'Too many requests right now. Try again in a few minutes.' };
-    else if (!r.ok) result = { kind: 'error', reason: `The release server answered with error ${r.status}.` };
+    else if (r.status === 403 || r.status === 429) result = { kind: 'error', reason: 'GitHub is limiting requests right now. Try again in a few minutes.' };
+    else if (!r.ok) result = { kind: 'error', reason: `GitHub answered with error ${r.status}.` };
     else {
       const j = (await r.json()) as { tag_name?: string; name?: string; published_at?: string; html_url?: string; assets?: Array<{ name: string; size: number; download_count: number; browser_download_url: string }> };
       const asset = (j.assets ?? []).find((a) => /\.apk$/i.test(a.name));
@@ -52,15 +52,10 @@ async function fetchFromGithub(): Promise<ReleaseResult> {
         : { kind: 'none' };
     }
   } catch {
-    result = { kind: 'error', reason: 'Could not reach the release server. Check your internet and try again.' };
+    result = { kind: 'error', reason: 'Could not reach GitHub. Check your internet and try again.' };
   }
   return result;
 }
-
-/** An APK always lives at one address on GitHub, named after its version. */
-export const apkUrlFor = (versionName: string): string => `https://github.com/${RELEASES_REPO}/releases/download/v${versionName}/authaly-${versionName}.apk`;
-/** The saved link must belong to the version it is saved under. Otherwise the version name changes but the old file is served. */
-const linkBelongsTo = (url: string, versionName: string): boolean => url.includes(versionName);
 
 interface ManifestRelease { id: string; versionName: string; versionCode: number; notes: string; minAndroid: number; downloadUrl: string; sha256: string; sizeBytes: number | null; mandatory: boolean; publishedAt: string }
 
@@ -74,12 +69,10 @@ async function fetchFromManifest(): Promise<ReleaseResult | null> {
     const d = data as { release: ManifestRelease | null; policy: UpdatePolicy | null };
     if (!d.release) return { kind: 'none' };
     const r = d.release;
-    const linkOk = linkBelongsTo(r.downloadUrl, r.versionName);
-    const apkLink = linkOk ? r.downloadUrl : apkUrlFor(r.versionName);
     return { kind: 'ok', policy: d.policy ?? undefined, release: {
       source: 'manifest', id: r.id, tag: `v${r.versionName}`, name: `Authaly ${r.versionName}`, publishedAt: r.publishedAt ?? '', pageUrl: '',
-      notes: r.notes, sha256: linkOk ? r.sha256 : '', minAndroid: r.minAndroid, mandatory: r.mandatory,
-      apk: { url: apkLink, size: linkOk ? r.sizeBytes ?? 0 : 0, downloads: null, name: apkLink.split('/').pop() ?? 'authaly.apk' } } };
+      notes: r.notes, sha256: r.sha256, minAndroid: r.minAndroid, mandatory: r.mandatory,
+      apk: { url: r.downloadUrl, size: r.sizeBytes ?? 0, downloads: null, name: r.downloadUrl.split('/').pop() ?? 'authaly.apk' } } };
   } catch { return null; }
 }
 
@@ -90,11 +83,18 @@ export async function fetchLatestRelease(force = false): Promise<ReleaseResult> 
       if (saved && Date.now() - saved.at < MINUTES * 60000 && saved.result.kind !== 'error') return saved.result;
     } catch { /* optional */ }
   }
-  let result = await fetchFromManifest();
-  // If nothing is published in the official list yet (or it cannot be reached), look at GitHub so the page is never empty.
-  if (!result || result.kind === 'none') {
-    const g = await fetchFromGithub();
-    result = g.kind === 'ok' || !result ? g : result;
+  // Ask both at once. The official list has the notes and the checksum; GitHub has every build the moment it is published.
+  // The newer of the two wins, so a build that GitHub has already published is never hidden by an older entry in the list.
+  const [manifest, github] = await Promise.all([fetchFromManifest(), fetchFromGithub()]);
+  let result: ReleaseResult;
+  if (manifest?.kind === 'ok' && github.kind === 'ok') {
+    result = compareVersions(github.release.tag, manifest.release.tag) > 0 && github.release.apk ? { kind: 'ok', release: github.release, policy: manifest.policy } : manifest;
+  } else if (manifest?.kind === 'ok') {
+    result = manifest;
+  } else if (github.kind === 'ok') {
+    result = github;
+  } else {
+    result = github.kind === 'error' ? github : manifest ?? github;
   }
   try { sessionStorage.setItem(KEY, JSON.stringify({ at: Date.now(), result })); } catch { /* optional */ }
   return result;
@@ -144,7 +144,7 @@ export const ownerPolicySave = (p: { enabled: boolean; onStart: boolean; hours: 
 /** Reads the newest GitHub release so the owner does not have to type the link, size and checksum by hand. */
 export async function githubDraft(): Promise<{ name: string; code: number; url: string; sha256: string; size: number; notes: string }> {
   const r = await fetch(`https://api.github.com/repos/${RELEASES_REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(12000) });
-  if (!r.ok) throw new Error(r.status === 404 ? 'No GitHub release found.' : `The release server answered with error ${r.status}.`);
+  if (!r.ok) throw new Error(r.status === 404 ? 'No GitHub release found.' : `GitHub answered with error ${r.status}.`);
   const j = (await r.json()) as { tag_name?: string; assets?: Array<{ name: string; size: number; digest?: string; browser_download_url: string }> };
   const a = (j.assets ?? []).find((x) => /\.apk$/i.test(x.name));
   if (!j.tag_name || !a) throw new Error('The newest GitHub release has no .apk file.');
