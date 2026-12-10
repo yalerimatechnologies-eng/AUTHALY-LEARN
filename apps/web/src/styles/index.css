@@ -458,3 +458,46 @@ html[data-chat-bg] .authaly-chat-bg { background: var(--chat-bg) !important; }
 .authaly-bubble-mine { background: var(--bubble-mine, linear-gradient(135deg, #1f6bff, #0048d9)); color: var(--bubble-mine-text, #fff); }
 .authaly-bubble-theirs { background: var(--bubble-theirs, #ffffff); color: var(--bubble-theirs-text, #0A0D14); }
 .authaly-glass { border-color: rgba(var(--glass-tint), 0.35); }
+
+/* ---------- Big iPhone-style frosted glass look (3.3 design layer). Light theme only; dark keeps its own colours. ---------- */
+:root { --glass-radius: 22px; --glass-radius-lg: 30px; }
+html:not([data-theme='dark']) body {
+  background: radial-gradient(1200px 600px at 10% -10%, rgba(0, 140, 255, 0.16), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(120, 90, 255, 0.13), transparent 60%),
+    radial-gradient(900px 600px at 50% 110%, rgba(0, 200, 255, 0.14), transparent 60%), #eef3fb;
+  background-attachment: fixed;
+  font-size: 16.5px;
+}
+/* Cards and panels: big rounded frosted glass with a light edge and a soft float shadow. */
+html:not([data-theme='dark']) .bg-white.rounded-xl,
+html:not([data-theme='dark']) .bg-white.rounded-2xl,
+html:not([data-theme='dark']) .bg-white.rounded-3xl,
+html:not([data-theme='dark']) .bg-white\/95,
+html:not([data-theme='dark']) .bg-white\/80 {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.58)) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.7); backdrop-filter: blur(22px) saturate(1.7);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 10px 34px rgba(20, 50, 110, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+html:not([data-theme='dark']) .bg-white.rounded-xl { border-radius: var(--glass-radius) !important; }
+html:not([data-theme='dark']) .bg-white.rounded-2xl { border-radius: 26px !important; }
+html:not([data-theme='dark']) .bg-white.rounded-3xl { border-radius: var(--glass-radius-lg) !important; }
+/* Pop-up sheets and menus. */
+html:not([data-theme='dark']) .bc-sheet { background: rgba(255, 255, 255, 0.78); -webkit-backdrop-filter: blur(28px) saturate(1.8); backdrop-filter: blur(28px) saturate(1.8); border: 1px solid rgba(255, 255, 255, 0.8); border-radius: 30px 30px 0 0; }
+/* Bigger buttons and fields that are easy to tap. */
+html:not([data-theme='dark']) button:not([data-plain]):not(.dl-ghost):not(.dl-flat),
+html:not([data-theme='dark']) a.rounded-xl, html:not([data-theme='dark']) a.rounded-2xl { min-height: 46px; }
+html:not([data-theme='dark']) button.rounded-xl, html:not([data-theme='dark']) button.rounded-2xl, html:not([data-theme='dark']) button.rounded-lg { border-radius: 18px !important; }
+html:not([data-theme='dark']) button.bg-\[\#0055FF\], html:not([data-theme='dark']) button.bg-electric-blue {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 55%); box-shadow: 0 8px 22px rgba(0, 85, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+html:not([data-theme='dark']) input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']), html:not([data-theme='dark']) select, html:not([data-theme='dark']) textarea {
+  min-height: 48px; border-radius: 18px !important; background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 2px 6px rgba(20, 50, 110, 0.08); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-size: 16px;
+}
+html:not([data-theme='dark']) input:focus, html:not([data-theme='dark']) select:focus, html:not([data-theme='dark']) textarea:focus { outline: none; box-shadow: 0 0 0 4px rgba(0, 120, 255, 0.25), inset 0 2px 6px rgba(20, 50, 110, 0.06); }
+/* Chat bubbles: bigger and rounder like Messages. */
+.authaly-bubble-mine, .authaly-bubble-theirs { border-radius: 22px; padding: 10px 15px; font-size: 16px; box-shadow: 0 4px 14px rgba(20, 50, 110, 0.12); }
+html:not([data-theme='dark']) .authaly-bubble-theirs { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+@media (prefers-reduced-transparency: reduce) { html body .bg-white { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; } }
+
