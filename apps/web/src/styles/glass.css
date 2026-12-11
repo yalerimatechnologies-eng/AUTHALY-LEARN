@@ -222,3 +222,19 @@ button.authaly-btn-3d:disabled { opacity: .6; }
   nav.authaly-glass-bar.fixed:not(.lg\:hidden) { left: 50%; right: auto; width: min(640px, 94vw); transform: translateX(-50%); bottom: 12px; border-radius: 28px; border: 1px solid rgba(255,255,255,.8); }
 }
 @media (min-width: 768px) { .authaly-client-card { max-width: 30rem; } }
+
+/* FIT-ALL-SCREENS (3.3.1): phones, tablets and computers. The bell sits level with the other header buttons; computers use the whole screen. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+#root { min-height: 100vh; min-height: 100dvh; }
+img, video, canvas, svg { max-width: 100%; }
+main { min-width: 0; }
+header.authaly-glass-bar button[aria-label='Profile and settings'], header.authaly-glass-bar button[aria-label='My profile'] { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; }
+header.authaly-glass-bar > div { align-items: center; }
+@media (max-width: 767px) { input, select, textarea { font-size: 16px; } }
+@media (max-height: 480px) and (orientation: landscape) { nav.authaly-glass-bar > button { min-height: 44px; } header.authaly-glass-bar { height: 52px; } }
+@media (min-width: 1024px) {
+  main.max-w-2xl:not([class*='fixed']) { max-width: min(1200px, 96vw); }
+  .fixed.inset-0.max-w-2xl { max-width: min(1000px, 100vw); }
+  header.authaly-glass-bar { padding-inline: max(16px, calc((100vw - 1200px) / 2)); }
+}
+@media (min-width: 1536px) { main.max-w-2xl:not([class*='fixed']) { max-width: min(1400px, 92vw); } header.authaly-glass-bar { padding-inline: max(16px, calc((100vw - 1400px) / 2)); } }

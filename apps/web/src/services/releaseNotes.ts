@@ -1,10 +1,12 @@
 // What changed in each version, in plain words. This is the page's own content. Add a new entry at the top for each release.
 export interface Note { version: string; title: string; items: string[] }
 export const RELEASE_NOTES: Note[] = [
-  { version: '3.2.8', title: 'Classmates, groups and screen sharing', items: [
+  { version: '3.3.1', title: 'Classmates, groups, screen sharing and a better fit', items: [
     'Students can chat with each other and inside their groups. The administrator can switch it off for everyone, for one group or for one student.',
     'Messages you read are kept on your phone, and messages written without internet send by themselves when you are back online.',
     'In a live class the teacher can share their screen. The administrator decides whether students may share too.',
+    'The notification list now opens right under the bell on every phone, tablet and computer.',
+    'The app uses the whole screen on computers and fits phones in either direction.',
   ] },
   { version: '3.2.5', title: 'Big glass design', items: [
     'A bigger, softer frosted-glass look: rounded cards, larger buttons, easier-to-tap fields and rounder chat bubbles.',

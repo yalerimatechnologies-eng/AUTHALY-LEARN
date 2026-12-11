@@ -1,5 +1,6 @@
 import { confirmDialog } from '../services/dialog';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Bell, Trash2 } from 'lucide-react';
 import { getSupabaseClient } from '../services/authService';
 
@@ -50,6 +51,36 @@ export const NotificationBell: React.FC<{ onOpen: (tab: string) => void }> = ({ 
   const [volume, setVolume] = useState(() => Number(readPref('authaly.volume') ?? '0.5'));
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number; maxH: number } | null>(null);
+
+  // The list opens right under the bell on every screen: phone, tablet or computer, with or without a notch.
+  const place = useCallback(() => {
+    const b = btnRef.current;
+    if (!b) return;
+    const r = b.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.visualViewport?.height ?? window.innerHeight;
+    const width = Math.min(384, vw - 16);
+    const left = Math.min(Math.max(8, r.right - width), vw - width - 8);
+    const top = Math.min(Math.max(8, r.bottom + 8), Math.max(8, vh - 160));
+    setPos({ top, left, width, maxH: Math.max(160, vh - top - 12) });
+  }, []);
+  useLayoutEffect(() => {
+    if (!isOpen) return undefined;
+    place();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsOpen(false); };
+    window.addEventListener('resize', place);
+    window.addEventListener('orientationchange', place);
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('orientationchange', place);
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, place]);
 
   const load = useCallback(async () => {
     const { client } = getSupabaseClient();
@@ -109,14 +140,16 @@ export const NotificationBell: React.FC<{ onOpen: (tab: string) => void }> = ({ 
 
   return (
     <div className="relative inline-block text-left">
-      <button type="button" className="relative p-2" aria-label={`Notifications, ${unreadCount} unread`} aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
-        <Bell className="h-5 w-5" />
+      <button ref={btnRef} type="button" className="relative grid h-10 w-10 place-items-center rounded-full" aria-label={`Notifications, ${unreadCount} unread`} aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
+        <Bell className="h-6 w-6" />
         {unreadCount > 0 && (
-          <span className="absolute right-0 top-0 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>
+          <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-[18px] text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>
         )}
       </button>
-      {isOpen && (
-        <div className="fixed inset-x-2 top-16 z-50 max-h-[70vh] overflow-y-auto rounded-2xl border border-silver-300 bg-white p-3 text-sm font-normal text-charcoal-950 shadow-xl sm:left-auto sm:w-96">
+      {isOpen && pos && createPortal(
+        <>
+          <button type="button" tabIndex={-1} aria-label="Close notifications" className="fixed inset-0 z-40 cursor-default bg-transparent" onClick={() => setIsOpen(false)} />
+          <div className="fixed z-50 overflow-y-auto rounded-2xl border border-silver-300 bg-white p-3 text-sm font-normal text-charcoal-950 shadow-xl" style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: pos.maxH }}>
           <div className="flex items-center justify-between pb-2">
             <span className="font-bold">Notifications</span>
             <button type="button" className="text-xs font-bold text-electric-blue disabled:opacity-40" disabled={unreadCount === 0} onClick={() => void markRead(null)}>Mark all read</button>
@@ -149,7 +182,9 @@ export const NotificationBell: React.FC<{ onOpen: (tab: string) => void }> = ({ 
               <button type="button" aria-label="Delete notification" className="p-1 text-red-600" onClick={() => void remove(n.id)}><Trash2 className="h-4 w-4" /></button>
             </div>
           ))}
-        </div>
+          </div>
+        </>,
+        document.body,
       )}
     </div>
   );
