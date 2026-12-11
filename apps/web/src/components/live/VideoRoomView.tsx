@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Gauge, Mic, MicOff, PenLine, PhoneOff, Pin, Users, Video, VideoOff, WifiOff } from 'lucide-react';
-import { privileged, type Tile, type VideoRoom } from '../../services/videoRoom';
+import { Gauge, Mic, MicOff, ScreenShare, PenLine, PhoneOff, Pin, Users, Video, VideoOff, WifiOff } from 'lucide-react';
+import { privileged, VideoRoom, type Tile } from '../../services/videoRoom';
+import { peerStatus } from '../../services/peerChat';
 import { Board } from './Board';
 import { noticeDialog } from '../../services/dialog';
 
@@ -19,7 +20,7 @@ const TileView: React.FC<{ tile: Tile; pinned: boolean; small: boolean; onPin: (
   return (
     <button type="button" aria-label={`${person.name}${self ? ' (you)' : ''}. Tap to ${pinned ? 'unpin' : 'enlarge'}`} onClick={onPin}
       className={`relative overflow-hidden rounded-2xl bg-slate-900 text-left ${small ? 'h-24 w-32 shrink-0' : 'aspect-[4/3] w-full'} ${pinned ? 'ring-2 ring-[#00C8FF]' : ''}`}>
-      <video ref={ref} autoPlay playsInline muted={self} className={`h-full w-full object-cover ${self ? '-scale-x-100' : ''} ${person.camera ? '' : 'invisible'}`}><track kind="captions" /></video>
+      <video ref={ref} autoPlay playsInline muted={self} className={`h-full w-full ${person.screen ? 'object-contain' : 'object-cover'} ${self && !person.screen ? '-scale-x-100' : ''} ${person.camera ? '' : 'invisible'}`}><track kind="captions" /></video>
       {!person.camera && (
         <span className="absolute inset-0 flex items-center justify-center">
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#0055FF] text-xl font-extrabold text-white">{person.name.trim().charAt(0).toUpperCase() || '?'}</span>
@@ -41,7 +42,9 @@ export const VideoRoomView: React.FC<{ room: VideoRoom; onLeave: () => void; lea
   const [, tick] = useState(0);
   const [boardOn, setBoardOn] = useState(false);
   const [pin, setPin] = useState<string | null>(null);
+  const [studentsMayShare, setStudentsMayShare] = useState(false);
   useEffect(() => room.onChange(() => tick((n) => n + 1)), [room]);
+  useEffect(() => { if (!privileged(room.self.role)) void peerStatus().then((r) => setStudentsMayShare(r.data.screenShare)); }, [room]);
   useEffect(() => room.onBoardOpen(() => setBoardOn(true)), [room]);
 
   const tiles = room.tiles();
@@ -58,6 +61,13 @@ export const VideoRoomView: React.FC<{ room: VideoRoom; onLeave: () => void; lea
     if (!room.hasCameraTrack() && cameraSource) track = await cameraSource();
     if (!room.hasCameraTrack() && !track) { void noticeDialog({ title: 'Camera is off', message: 'Allow the camera for this app in your phone or browser settings, then tap Camera again.', tone: 'warning' }); return; }
     await room.setCamera(true, track);
+  };
+  const canShare = VideoRoom.canShareScreen() && (privileged(me.role) || studentsMayShare);
+  const toggleShare = async () => {
+    try { if (room.sharing) await room.stopScreen(); else await room.startScreen(); } catch (e) {
+      const text = e instanceof Error ? e.message : '';
+      if (!/denied|abort|cancel|NotAllowed/i.test(text)) void noticeDialog({ title: 'Screen sharing', message: text || 'Could not share the screen.', tone: 'warning' });
+    }
   };
   const btn = (on: boolean, warn = false) => `flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-[11px] font-bold ${warn ? 'bg-red-600 text-white' : on ? 'bg-[#0055FF] text-white' : 'bg-white text-slate-800'}`;
 
@@ -82,13 +92,18 @@ export const VideoRoomView: React.FC<{ room: VideoRoom; onLeave: () => void; lea
         {rest.map((t) => <TileView key={t.person.id} tile={t} pinned={false} small={strip} onPin={() => setPin(t.person.id)} />)}
       </div>
 
-      <div className="grid grid-cols-5 gap-2">
+      <div className={`grid gap-2 ${canShare ? 'grid-cols-6' : 'grid-cols-5'}`}>
         <button type="button" aria-pressed={me.mic} aria-label={me.mic ? 'Mute microphone' : 'Unmute microphone'} onClick={() => room.setMic(!me.mic)} className={btn(me.mic)}>
           {me.mic ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}{me.mic ? 'Mic on' : 'Muted'}
         </button>
         <button type="button" aria-pressed={me.camera} aria-label={me.camera ? 'Turn camera off' : 'Turn camera on'} onClick={() => void toggleCamera()} className={btn(me.camera)}>
           {me.camera ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}Camera
         </button>
+        {canShare && (
+          <button type="button" aria-pressed={room.sharing} aria-label={room.sharing ? 'Stop sharing screen' : 'Share screen'} onClick={() => void toggleShare()} className={btn(room.sharing)}>
+            <ScreenShare className="h-5 w-5" />{room.sharing ? 'Sharing' : 'Share'}
+          </button>
+        )}
         <button type="button" aria-pressed={showBoard} aria-label="Board" onClick={() => { const next = !showBoard; setBoardOn(next); if (privileged(me.role)) room.setBoardOpen(next); }} className={btn(showBoard)}>
           <PenLine className="h-5 w-5" />Board
         </button>

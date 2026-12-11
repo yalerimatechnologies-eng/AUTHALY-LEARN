@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BellRing, BookOpen, CheckCircle2, Download, ExternalLink, Globe, Layers, Mic, RefreshCw, ShieldCheck, Smartphone, Sparkles, Video } from 'lucide-react';
 import { APP_VERSION } from '../appVersion';
-import { fetchLatestRelease, isCompatible, isNativeApp, isNewer, logReleaseEvent, type ReleaseResult } from '../services/releaseService';
+import { fetchLatestRelease, isCompatible, isNewer, logReleaseEvent, type ReleaseResult } from '../services/releaseService';
 import { LogoLoader } from '../components/LogoLoader';
 import { BrandFooter, BrandLogo, BrandName } from '../components/Brand';
 
@@ -50,7 +50,7 @@ export const DownloadPage: React.FC = () => {
   const rest = () => { stage.current?.style.setProperty('--ry', '-14deg'); stage.current?.style.setProperty('--rx', '6deg'); };
 
   const apk = result?.kind === 'ok' ? result.release.apk : null;
-  const update = isNativeApp() && result?.kind === 'ok' && isNewer(result.release);
+  const update = result?.kind === 'ok' && isNewer(result.release);
   const compatible = result?.kind === 'ok' ? isCompatible(result.release) : true;
 
   return (
@@ -68,7 +68,7 @@ export const DownloadPage: React.FC = () => {
 
       <main className="relative z-10 mx-auto grid max-w-6xl items-center gap-10 px-5 pb-10 pt-6 lg:grid-cols-2 lg:pt-14">
         <section className="dl-rise space-y-6 text-center lg:text-left">
-          <span className="dl-chip mx-auto inline-flex items-center gap-2 lg:mx-0"><span className="dl-live-dot" /> Version {result?.kind === 'ok' ? result.release.tag.replace(/^v/, '') : APP_VERSION}</span>
+          <span className="dl-chip mx-auto inline-flex items-center gap-2 lg:mx-0"><span className="dl-live-dot" /> Version {APP_VERSION}</span>
           <h1 className="text-4xl font-black leading-[1.05] text-white sm:text-6xl">Your classroom,<br /><span className="dl-gradient-text">in your pocket.</span></h1>
           <p className="mx-auto max-w-md text-base text-slate-300 lg:mx-0">Authaly brings live classes, voice chat, quizzes and the Quran Hub to your phone, built for light data use.</p>
 

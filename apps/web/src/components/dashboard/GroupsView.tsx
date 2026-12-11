@@ -5,6 +5,7 @@ import { listGroups, removeGroup, saveGroup, TEMPLATES, type ClassGroup, type Gr
 import { fetchClientDirectory, type ClientProfile } from '../../services/clientDirectoryService';
 import { GroupCard } from '../GroupCard';
 import { RowsSkeleton } from './SkeletonLoader';
+import { PeerControls } from './PeerControls';
 
 const COLORS = ['#0055FF', '#00A3FF', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#0F172A'];
 const blank = { name: '', className: '', level: '', capacity: 30, color: '#0055FF', template: 'classic' as GroupTemplate, members: [] as string[] };
@@ -55,6 +56,7 @@ export const GroupsView: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      <PeerControls />
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-bold">Class groups</h2>
         {!form && <button type="button" onClick={() => setForm({ ...blank })} className="flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0055FF] px-4 text-sm font-bold text-white"><Plus className="h-4 w-4" /> New group</button>}

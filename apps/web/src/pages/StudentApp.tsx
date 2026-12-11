@@ -1,3 +1,4 @@
+import { PeerChatButton } from '../components/student/PeerChat';
 import { confirmDialog } from '../services/dialog';
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { quickReplies } from '../services/quickReplies';
@@ -286,6 +287,7 @@ export const StudentApp: React.FC<Props> = ({ session, onSignOut }) => {
               <h1 className="text-sm font-bold">Teacher</h1>
               {status && <p role="status" className="text-xs text-[#0055FF]">{status}</p>}
             </div>
+            <PeerChatButton userId={uid} />
           </div>
         )}
 

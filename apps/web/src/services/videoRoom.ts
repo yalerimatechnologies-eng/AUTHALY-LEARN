@@ -9,7 +9,7 @@ import { networkLevel } from './network';
 import { loadIceServers } from './iceServers';
 
 export type RoomRole = 'admin' | 'teacher' | 'student';
-export interface Person { id: string; name: string; role: RoomRole; camera: boolean; mic: boolean; soundOnly: boolean }
+export interface Person { id: string; name: string; role: RoomRole; camera: boolean; mic: boolean; soundOnly: boolean; screen?: boolean }
 export interface Tile { person: Person; self: boolean; stream: MediaStream | null; link: RTCPeerConnectionState | 'self' }
 export interface BoardMessage { k: string; [key: string]: unknown }
 
@@ -46,6 +46,8 @@ export class VideoRoom {
   private audioTrack: MediaStreamTrack | null;
   private videoTrack: MediaStreamTrack | null;
   private localMedia: MediaStream | null = null;
+  private screenTrack: MediaStreamTrack | null = null;
+  private cameraBefore = false;
   private saver = false;
   private stopped = false;
   private timers: number[] = [];
@@ -126,6 +128,7 @@ export class VideoRoom {
   }
 
   leave(): void {
+    if (this.screenTrack) { this.screenTrack.onended = null; this.screenTrack.stop(); this.screenTrack = null; }
     if (this.stopped) return;
     this.stopped = true;
     this.bye();
@@ -150,6 +153,7 @@ export class VideoRoom {
 
   /** Turns the camera on or off. When off, no picture is sent and no data is used for it. */
   async setCamera(on: boolean, camera?: MediaStreamTrack | null): Promise<void> {
+    if (this.screenTrack) return;
     if (on && !this.videoTrack && camera) { this.videoTrack = camera; this.localMedia = new MediaStream([camera]); }
     if (on && this.videoTrack) this.videoTrack.enabled = true;
     if (!on && this.videoTrack) this.videoTrack.enabled = false;
@@ -162,6 +166,47 @@ export class VideoRoom {
     this.emit();
   }
   hasCameraTrack(): boolean { return Boolean(this.videoTrack); }
+
+  // ---------- sharing the screen ----------
+  /** Phone browsers inside an app usually cannot share a screen. Computers can. */
+  static canShareScreen(): boolean {
+    return typeof navigator !== 'undefined' && Boolean((navigator.mediaDevices as { getDisplayMedia?: unknown } | undefined)?.getDisplayMedia);
+  }
+  get sharing(): boolean { return Boolean(this.screenTrack); }
+  private outgoing(): MediaStreamTrack | null { return this.screenTrack ?? (this.me.camera ? this.videoTrack : null); }
+  async startScreen(): Promise<void> {
+    if (this.screenTrack) return;
+    const md = navigator.mediaDevices as { getDisplayMedia?: (c: unknown) => Promise<MediaStream> };
+    if (!md?.getDisplayMedia) throw new Error('This phone or browser cannot share its screen. Use a computer.');
+    const stream = await md.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+    const track = stream.getVideoTracks()[0];
+    if (!track) throw new Error('No screen was chosen.');
+    this.cameraBefore = this.me.camera;
+    this.screenTrack = track;
+    track.onended = () => { void this.stopScreen(); };
+    this.localMedia = new MediaStream([track]);
+    for (const l of this.links.values()) { if (l.sendersVideo) await l.sendersVideo.replaceTrack(track).catch(() => undefined); }
+    this.me = { ...this.me, camera: true, screen: true };
+    this.people.set(this.me.id, this.me);
+    this.wire({ t: 'state', from: this.me.id, d: this.me });
+    this.applyQuality();
+    this.emit();
+  }
+  async stopScreen(): Promise<void> {
+    const t = this.screenTrack;
+    if (!t) return;
+    this.screenTrack = null;
+    t.onended = null;
+    t.stop();
+    const camOn = this.cameraBefore && Boolean(this.videoTrack);
+    this.localMedia = this.videoTrack ? new MediaStream([this.videoTrack]) : null;
+    for (const l of this.links.values()) { if (l.sendersVideo) await l.sendersVideo.replaceTrack(camOn ? this.videoTrack : null).catch(() => undefined); }
+    this.me = { ...this.me, camera: camOn, screen: false };
+    this.people.set(this.me.id, this.me);
+    this.wire({ t: 'state', from: this.me.id, d: this.me });
+    this.applyQuality();
+    this.emit();
+  }
 
   setDataSaver(on: boolean): void { this.saver = on; this.applyQuality(); this.emit(); }
 
@@ -278,7 +323,7 @@ export class VideoRoom {
     pc.addTransceiver('audio', { direction: 'sendrecv', streams: [stream] }).sender.replaceTrack(this.audioTrack).catch(() => undefined);
     const v = pc.addTransceiver('video', { direction: this.me.soundOnly ? 'inactive' : 'sendrecv', streams: [stream] });
     link.sendersVideo = v.sender;
-    if (this.me.camera) void v.sender.replaceTrack(this.videoTrack).catch(() => undefined);
+    if (this.me.camera || this.screenTrack) void v.sender.replaceTrack(this.outgoing()).catch(() => undefined);
     this.applyQuality();
     return link;
   }
@@ -293,7 +338,7 @@ export class VideoRoom {
       try {
         await link.pc.setRemoteDescription(desc);
         for (const t of link.pc.getTransceivers()) {
-          if (t.receiver.track.kind === 'video') { t.direction = this.me.soundOnly ? 'inactive' : 'sendrecv'; link.sendersVideo = t.sender; await t.sender.replaceTrack(this.me.camera ? this.videoTrack : null).catch(() => undefined); }
+          if (t.receiver.track.kind === 'video') { t.direction = this.me.soundOnly ? 'inactive' : 'sendrecv'; link.sendersVideo = t.sender; await t.sender.replaceTrack(this.outgoing()).catch(() => undefined); }
           else { t.direction = 'sendrecv'; await t.sender.replaceTrack(this.audioTrack).catch(() => undefined); }
         }
         await link.pc.setLocalDescription();
